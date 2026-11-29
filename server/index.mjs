@@ -107,7 +107,10 @@ async function refreshTokenIfNeeded(provider, config, entry) {
   entry.accessToken=data.access_token;
   entry.refreshToken=data.refresh_token||entry.refreshToken;
   entry.expiresAt=Date.now()+Number(data.expires_in||3600)*1000;
-  entry.scope=data.scope||entry.scope;
+  const refreshedScopes=grantedScopeList(data.scope||entry.scope);
+  const missing=requiredScopes(provider,entry.purpose).filter(scope=>!refreshedScopes.includes(scope));
+  if(missing.length) return null;
+  entry.scope=refreshedScopes.join(' ');
   entry.profile=await profileFor(provider,config,{access_token:entry.accessToken});
   return entry;
 }
