@@ -386,14 +386,6 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setConfigs((prev) => ({
-                  ...prev,
-                  [selectedSoftware]: { ...prev[selectedSoftware], isSimulated: !prev[selectedSoftware].isSimulated },
-                }));
-                
           </div>
 
         </div>
