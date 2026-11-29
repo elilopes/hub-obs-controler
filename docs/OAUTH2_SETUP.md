@@ -20,6 +20,8 @@ Set these variables on the same server that hosts the Hub:
 - DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET.
 - OAUTH_TOKEN_ENCRYPTION_KEY: 64 hexadecimal characters (32 random bytes) used for AES-256-GCM encryption.
 - OAUTH_STORE_PATH: encrypted session file path. On Render with a persistent disk mounted at /var/data, use /var/data/oauth-sessions.enc.
+- OAUTH_AUDIT_PATH: persistent JSONL security audit path. Keep it outside the public static directory and on protected persistent storage.
+- OAUTH_AUDIT_ADMIN_EMAILS: comma-separated list of verified OAuth profile email addresses allowed to read the security audit API and panel.
 - NODE_ENV=production.
 
 Generate the encryption key with `openssl rand -hex 32` (Linux/macOS) or `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))` (PowerShell). Keep it only in the server environment; losing this key makes saved OAuth sessions unreadable.
@@ -53,5 +55,7 @@ The Node server serves dist/ and handles OAuth routes on the same origin in prod
 - Provider identity is fetched before a login is marked connected.
 - Access tokens are held only by the server and are not returned to the browser.
 - Disconnect attempts provider token revocation and clears the server session token.
+- Persistent audit events cover OAuth connection, denial, rejected callbacks, callback failures and disconnects. The audit reader requires an authenticated profile matching OAUTH_AUDIT_ADMIN_EMAILS; otherwise it returns HTTP 403.
+- Audit entries use an allowlist and exclude credentials, authorization codes, state values and arbitrary provider error text. Protect and back up the audit file separately from application source.
 
 OAuth sessions and refresh tokens are persisted in an AES-256-GCM encrypted file. Use a persistent disk for OAUTH_STORE_PATH; ephemeral containers will lose the file on redeploy/restart. The current store is designed for a single Node instance; multi-instance deployments should use a shared encrypted store such as Redis or a database. OAuth scopes may require provider app verification and user/admin consent.
