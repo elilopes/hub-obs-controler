@@ -85,6 +85,8 @@ import {
 import { obsService } from './services/obsWebSocketService';
 import { ProfileManager } from './services/profileManager';
 import { obsAdapter } from './services/communication/obsAdapter';
+import { commandBus } from './services/communication/commandBus';
+import { studioAdapterRegistry } from './services/communication/adapterRegistry';
 import { smartDuckingController } from './services/audio/smartDuckingController';
 import { eventAutomationService } from './services/automation/eventAutomationService';
 import { sendPTZCommand } from './services/ptz/ptzClient';
@@ -191,7 +193,7 @@ export default function App() {
 
   // Audio Mixer State (Microfone inicia sempre desativado por padrão / Proteção Hot Mic)
   const [volume, setVolume] = useState(0);
-  const [filtersEnabled, setFiltersEnabled] = useState(true);
+  const [filtersEnabled, setFiltersEnabled] = useState(false);
   const [smartDucking, setSmartDucking] = useState(false);
   const [audioMeterLevel,setAudioMeterLevel]=useState(0);
 
@@ -436,7 +438,7 @@ export default function App() {
   const handleSelectScene = async (sceneName: string): Promise<boolean> => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
-      const command=await (await import('./services/communication/commandBus')).commandBus.execute({adapter:obsAdapter,operation:'switch-scene:'+sceneName,execute:()=>obsAdapter.switchScene(sceneName),verify:async()=>{const current=await obsService.getCurrentScene();if(current!==sceneName)throw new Error('Cena atual: '+current);return current;}});
+      const command=await commandBus.execute({adapter:studioAdapterRegistry.require('obs'),operation:'switch-scene:'+sceneName,execute:()=>obsAdapter.switchScene(sceneName),verify:async()=>{const current=await obsService.getCurrentScene();if(current!==sceneName)throw new Error('Cena atual: '+current);return current;}});
       const confirmedScene = command.data;
       setCurrentScene(confirmedScene);
       setScenes((prev) => prev.map((s) => ({ ...s, active: s.name === confirmedScene })));
