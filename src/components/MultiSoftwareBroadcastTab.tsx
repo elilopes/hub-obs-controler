@@ -118,7 +118,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
     const res = await multiSoftwareService.connectSoftware(selectedSoftware,currentConfig.host,currentConfig.port,currentConfig.passwordOrToken,false);
     setStatusNotification(res.message);
     if (res.success && selectedSoftware === 'vmix') {
-      try { const state=await multiSoftwareService.getVMixState(); setVmixInputs(state.inputs); setVmixPreviewInput(state.preview); setVmixProgramInput(state.program); }
+      try { const state=await multiSoftwareService.getVMixState(); setVmixInputs(state.inputs); setVmixPreviewInput(state.preview); setVmixProgramInput(state.program); setVmixIsStreaming(state.isStreaming); setVmixIsRecording(state.isRecording); }
       catch(error){setStatusNotification(`Conectado, mas falhou a leitura do estado do vMix: ${error instanceof Error?error.message:String(error)}`);}
     }
     if (res.success && selectedSoftware === 'streamlabs') {
