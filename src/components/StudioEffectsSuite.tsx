@@ -141,6 +141,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const [glowRadius, setGlowRadius] = useState<number>(16);
   const [shadowBlur, setShadowBlur] = useState<number>(20);
   const [shadowOpacity, setShadowOpacity] = useState<number>(60);
+  const [strokeGlowEnabled, setStrokeGlowEnabled] = useState<boolean>(false);
 
   // 6. DOWNSTREAM KEYER (DSK) STATE
   const [dskEnabled, setDskEnabled] = useState<boolean>(true);
@@ -248,6 +249,44 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
     if (!sourceName) { triggerToast('Selecione uma fonte de vídeo da cena ativa para Transformação 3D.'); return false; }
     const settings = { 'Camera.Mode': 2, 'Camera.FieldOfView': 35 + (1200 - perspectiveValue) / 800 * 85, 'Position.X': 0, 'Position.Y': 0, 'Position.Z': depth, 'Rotation.X': x, 'Rotation.Y': y, 'Rotation.Z': z, 'Rotation.Order': 4, 'Scale.X': 100, 'Scale.Y': 100, 'Shear.X': 0, 'Shear.Y': 0, 'Mipmapping': true };
     return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub 3D Transform', filterKind: 'streamfx-filter-transform', settings, enabled } }, enabled ? 'Filtro 3D Transform do StreamFX aplicado e confirmado em ' + sourceName + '.' : 'Filtro 3D Transform desativado e confirmado em ' + sourceName + '.');
+  };
+
+  const applyStrokeGlow = async (enabled: boolean, borderColor = strokeColor, borderWidth = strokeWidth, neonColor = glowColor, neonRadius = glowRadius, shadowRadius = shadowBlur, shadowAlpha = shadowOpacity) => {
+    const sourceName = selectedFilterSource || sourceNames[0];
+    if (!sourceName) { triggerToast('Selecione uma fonte da cena ativa para Stroke/Glow/Shadow.'); return false; }
+    const rgba = (hex: string) => { const value = hex.replace('#', ''); return [0, 2, 4].map(i => (parseInt(value.slice(i, i + 2), 16) / 255).toFixed(4)).join(','); };
+    const stroke = rgba(borderColor), glow = rgba(neonColor);
+    const shader = [
+      'float4 mainImage(VertData v_in) : TARGET', '{',
+      '  float4 base = image.Sample(textureSampler, v_in.uv);',
+      '  float2 px = uv_pixel_interval;',
+      '  float edge = 0.0;',
+      '  float halo = 0.0;',
+      '  edge = max(edge, image.Sample(textureSampler, v_in.uv + float2(px.x * '+borderWidth+'.0, 0.0)).a);',
+      '  edge = max(edge, image.Sample(textureSampler, v_in.uv - float2(px.x * '+borderWidth+'.0, 0.0)).a);',
+      '  edge = max(edge, image.Sample(textureSampler, v_in.uv + float2(0.0, px.y * '+borderWidth+'.0)).a);',
+      '  edge = max(edge, image.Sample(textureSampler, v_in.uv - float2(0.0, px.y * '+borderWidth+'.0)).a);',
+      '  edge = max(edge, image.Sample(textureSampler, v_in.uv + px * '+borderWidth+'.0).a);',
+      '  edge = max(edge, image.Sample(textureSampler, v_in.uv - px * '+borderWidth+'.0).a);',
+      '  halo = max(edge, image.Sample(textureSampler, v_in.uv + float2(px.x * '+neonRadius+'.0, 0.0)).a);',
+      '  halo = max(halo, image.Sample(textureSampler, v_in.uv - float2(px.x * '+neonRadius+'.0, 0.0)).a);',
+      '  halo = max(halo, image.Sample(textureSampler, v_in.uv + float2(0.0, px.y * '+neonRadius+'.0)).a);',
+      '  halo = max(halo, image.Sample(textureSampler, v_in.uv - float2(0.0, px.y * '+neonRadius+'.0)).a);',
+      '  float stroke_a = saturate(edge - base.a);',
+      '  float glow_a = saturate(halo - base.a) * 0.72;',
+      '  float shadow_a = image.Sample(textureSampler, v_in.uv - px * '+shadowRadius+'.0).a * '+(shadowAlpha/100).toFixed(4)+' * (1.0 - base.a);',
+      '  float4 stroke_color = float4('+stroke+', 1.0);',
+      '  float4 glow_color = float4('+glow+', 1.0);',
+      '  float4 shadow_color = float4(0.0, 0.0, 0.0, 1.0);',
+      '  float3 back_rgb = stroke_color.rgb * stroke_a + glow_color.rgb * glow_a + shadow_color.rgb * shadow_a;',
+      '  float back_a = saturate(max(stroke_a, max(glow_a, shadow_a)));',
+      '  float out_a = base.a + back_a * (1.0 - base.a);',
+      '  float3 out_rgb = (base.rgb * base.a + back_rgb * (1.0 - base.a)) / max(out_a, 0.0001);',
+      '  return float4(out_rgb, out_a);', '}'
+    ].join('\n');
+    const expand = Math.min(256, Math.ceil(Math.max(borderWidth, neonRadius, shadowRadius) + 2));
+    const settings = { from_file: false, shader_text: shader, expand_left: expand, expand_right: expand, expand_top: expand, expand_bottom: expand, override_entire_effect: false };
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Stroke Glow Shadow', filterKind: 'shader_filter', settings, enabled } }, enabled ? 'Shader Filter Stroke/Glow/Shadow aplicado e confirmado em ' + sourceName + '.' : 'Shader Filter Stroke/Glow/Shadow desativado em ' + sourceName + '.');
   };
 
   const toolTabs = [
@@ -832,8 +871,9 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 Stroke, Glow & Shadow (Bordas, Brilho & Sombras)
               </h4>
               <p className="text-xs text-slate-600">
-                Permite adicionar bordas de alta definição, brilhos neon coloridos ou sombras projetadas elegantes em qualquer elemento, câmera ou letreiro.
+                Aplica contorno, glow e sombra por shader no OBS. Requer o plugin exeldro/obs-shaderfilter; o contorno externo depende de transparência/canal alpha na fonte.
               </p>
+              <div className="space-y-1"><label className="text-xs font-bold text-slate-700">Fonte que receberá o shader</label><select value={selectedFilterSource || sourceNames[0] || ''} onChange={(e) => setSelectedFilterSource(e.target.value)} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"><option value="">Selecione uma fonte da cena ativa</option>{sourceNames.map(name => <option key={name} value={name}>{name}</option>)}</select></div>
 
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
@@ -842,7 +882,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     <input
                       type="color"
                       value={strokeColor}
-                      onChange={(e) => setStrokeColor(e.target.value)}
+                      onChange={(e) => { const value = e.target.value; setStrokeColor(value); if (strokeGlowEnabled) void applyStrokeGlow(true, value, strokeWidth, glowColor, glowRadius, shadowBlur, shadowOpacity); }}
                       className="w-full h-9 rounded cursor-pointer border border-slate-300"
                     />
                   </div>
@@ -851,7 +891,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     <input
                       type="color"
                       value={glowColor}
-                      onChange={(e) => setGlowColor(e.target.value)}
+                      onChange={(e) => { const value = e.target.value; setGlowColor(value); if (strokeGlowEnabled) void applyStrokeGlow(true, strokeColor, strokeWidth, value, glowRadius, shadowBlur, shadowOpacity); }}
                       className="w-full h-9 rounded cursor-pointer border border-slate-300"
                     />
                   </div>
@@ -867,7 +907,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="0"
                     max="16"
                     value={strokeWidth}
-                    onChange={(e) => setStrokeWidth(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setStrokeWidth(value); if (strokeGlowEnabled) void applyStrokeGlow(true, strokeColor, value, glowColor, glowRadius, shadowBlur, shadowOpacity); }}
                     className="w-full accent-blue-600"
                   />
                 </div>
@@ -882,12 +922,12 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="0"
                     max="40"
                     value={glowRadius}
-                    onChange={(e) => setGlowRadius(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setGlowRadius(value); if (strokeGlowEnabled) void applyStrokeGlow(true, strokeColor, strokeWidth, glowColor, value, shadowBlur, shadowOpacity); }}
                     className="w-full accent-blue-600"
                   />
                 </div>
               </div>
-              <button type="button" onClick={() => void applyLiveEffect({ requires: 'plugin OBS Shader Filter/StreamFX com filtro de stroke, glow e shadow' }, 'Stroke/Glow/Shadow aplicado no OBS.')} className="w-full rounded-lg bg-blue-700 text-white p-2 text-xs font-bold">Aplicar Stroke / Glow / Shadow no OBS</button>
+              <button type="button" onClick={() => { const enabled = !strokeGlowEnabled; void applyStrokeGlow(enabled).then(ok => { if (ok) setStrokeGlowEnabled(enabled); }); }} className="w-full rounded-lg bg-blue-700 text-white p-2 text-xs font-bold">{strokeGlowEnabled ? 'Desativar Stroke / Glow / Shadow no OBS' : 'Aplicar Stroke / Glow / Shadow no OBS'}</button>
             </div>
           </div>
 
