@@ -1,0 +1,34 @@
+import { obsService } from '../obsWebSocketService';
+import { StudioAdapter } from './commandBus';
+
+export class OBSStudioAdapter implements StudioAdapter {
+  readonly id='obs';
+  isConnected(){return obsService.getIsConnected();}
+  async switchScene(sceneName:string){return obsService.setScene(sceneName);}
+  async setInputVolume(inputName:string,db:number){
+    await obsService.setVolume(inputName,db);
+    const actual=await obsService.getInputVolume(inputName);
+    if(Math.abs(actual-db)>0.15) throw new Error('OBS retornou '+actual+' dB; esperado '+db+' dB.');
+    return actual;
+  }
+  async setInputMute(inputName:string,muted:boolean){
+    await obsService.setInputMute(inputName,muted);
+    const actual=await obsService.getInputMute(inputName);
+    if(actual!==muted) throw new Error('OBS não confirmou mute para '+inputName+'.');
+    return actual;
+  }
+  async setFilterEnabled(sourceName:string,filterName:string,enabled:boolean){
+    await obsService.setSourceFilterEnabled(sourceName,filterName,enabled);
+    const filters=await obsService.getSourceFilters(sourceName);
+    const filter=filters.find(item=>item.filterName===filterName);
+    if(!filter||filter.filterEnabled!==enabled) throw new Error('OBS não confirmou o filtro '+filterName+'.');
+    return filter;
+  }
+  async addBrowserSource(sceneName:string,sourceName:string,url:string,width=1920,height=1080){
+    await obsService.createBrowserSource(sceneName,sourceName,url,width,height);
+    const source=await obsService.getInputSettings(sourceName);
+    if(source.inputKind!=='browser_source'||source.inputSettings?.url!==url) throw new Error('Fonte Browser não foi confirmada pelo OBS.');
+    return source;
+  }
+}
+export const obsAdapter=new OBSStudioAdapter();
