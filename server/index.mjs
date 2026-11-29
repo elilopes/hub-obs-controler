@@ -19,12 +19,12 @@ function audit(event,provider,purpose='',details={}){
   const record={timestamp:new Date().toISOString(),event:events.has(event)?event:'security_event',provider:providersAllowed.has(provider)?provider:'unknown',purpose:['youtube','meet','default'].includes(purpose)?purpose:'default',details:{}};
   if(Array.isArray(details.scopes))record.details.scopes=details.scopes.map(String).filter(v=>v.length<160).slice(0,30);
   if(details.reason)record.details.reason=['access_denied','invalid_state_or_session','oauth_exchange_failed','provider_error'].includes(details.reason)?details.reason:'provider_error';
-  const operation=async()=>{await mkdir(dirname(OAUTH_AUDIT_PATH),{recursive:true});await writeFile(OAUTH_AUDIT_PATH,JSON.stringify(record)+'\\n',{flag:'a',mode:0o600});};
+  const operation=async()=>{await mkdir(dirname(OAUTH_AUDIT_PATH),{recursive:true});await writeFile(OAUTH_AUDIT_PATH,JSON.stringify(record)+'\n',{flag:'a',mode:0o600});};
   auditQueue=auditQueue.then(operation,operation).catch(error=>{console.error('OAuth audit write failed:',error.message);});
   return auditQueue;
 }
 async function readAudit(limit=100){
-  try{return (await readFile(OAUTH_AUDIT_PATH,'utf8')).split(/\\r?\\n/).filter(Boolean).slice(-limit).flatMap(line=>{try{return [JSON.parse(line)];}catch{return [];}});}
+  try{return (await readFile(OAUTH_AUDIT_PATH,'utf8')).split(/\r?\n/).filter(Boolean).slice(-limit).flatMap(line=>{try{return [JSON.parse(line)];}catch{return [];}});}
   catch(error){if(error.code==='ENOENT')return [];throw error;}
 }
 function isAuditAdmin(session){
@@ -305,7 +305,8 @@ async function handleOAuth(req,res,url) {
     const entry=session?.tokens.get(tokenKey);
     if(entry) {
       session.tokens.delete(tokenKey);
-      try { await persistSessions(); } catch(error) { session.tokens.set(tokenKey,entry); throw error; }\n      void audit('disconnected',provider,purpose);
+      try { await persistSessions(); } catch(error) { session.tokens.set(tokenKey,entry); throw error; }
+      await audit('disconnected',provider,purpose);
       try {
         const config=providerConfig(provider);
         const revoke=provider==='google'?'https://oauth2.googleapis.com/revoke':provider==='twitch'?'https://id.twitch.tv/oauth2/revoke':'https://discord.com/api/oauth2/token/revoke';
