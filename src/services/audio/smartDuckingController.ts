@@ -6,6 +6,7 @@ export class SmartDuckingController {
   private baseVolumeDb:number|null=null;
   private ducked=false;
   private timer:number|null=null;
+  private pendingDuck:boolean|null=null;
   private lastChange=0;
   private busy=false;
   private unsubscribeMeters:(()=>void)|null=null;
@@ -24,7 +25,7 @@ export class SmartDuckingController {
   }
   async stop(){
     this.unsubscribeMeters?.();this.unsubscribeMeters=null;
-    if(this.timer!==null){clearTimeout(this.timer);this.timer=null;}
+    if(this.timer!==null){clearTimeout(this.timer);this.timer=null;}this.pendingDuck=null;
     if(this.ducked&&this.baseVolumeDb!==null&&this.config){
       if(!obsService.getIsConnected())throw new Error('Restauração do volume do Smart Ducking pendente até reconectar ao OBS.');
       await obsService.setVolume(this.config.musicInput,this.baseVolumeDb);
@@ -38,10 +39,12 @@ export class SmartDuckingController {
     const voice=levels.find(level=>level.inputName===config.voiceInput);
     if(!voice||!Number.isFinite(voice.peakDb))return;
     const shouldDuck=voice.peakDb>=config.thresholdDb;
-    if(shouldDuck===this.ducked)return;
-    const wait=shouldDuck?config.attackMs:config.releaseMs;
+    if(shouldDuck===this.ducked){if(this.timer!==null)clearTimeout(this.timer);this.timer=null;this.pendingDuck=null;return;}
+    if(this.timer!==null&&this.pendingDuck===shouldDuck)return;
     if(this.timer!==null)clearTimeout(this.timer);
-    this.timer=window.setTimeout(()=>{void this.apply(shouldDuck);},wait);
+    const wait=shouldDuck?config.attackMs:config.releaseMs;
+    this.pendingDuck=shouldDuck;
+    this.timer=window.setTimeout(()=>{const target=this.pendingDuck;this.timer=null;this.pendingDuck=null;if(target!==null)void this.apply(target);},wait);
   };
   private async apply(duck:boolean){
     const config=this.config;if(!config||this.baseVolumeDb===null||this.busy)return;
