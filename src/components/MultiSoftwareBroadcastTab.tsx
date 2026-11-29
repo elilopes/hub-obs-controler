@@ -143,14 +143,14 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   // HANDLERS DO VMIX - interface atualizada somente após resposta HTTP válida
   const refreshVMixState = async () => {
     const state=await multiSoftwareService.getVMixState();
-    setVmixInputs(state.inputs);setVmixPreviewInput(state.preview);setVmixProgramInput(state.program);setVmixIsStreaming(state.isStreaming);setVmixIsRecording(state.isRecording);
+    setVmixInputs(state.inputs);setVmixPreviewInput(state.preview);setVmixProgramInput(state.program);setVmixIsStreaming(state.isStreaming);setVmixIsRecording(state.isRecording);setVmixOverlays(state.overlays);
     return state;
   };
   const handleVMixCut = () => reportAction(async () => { await multiSoftwareService.sendVMixCommand('Cut'); const state=await refreshVMixState(); if(state.program!==vmixPreviewInput) throw new Error('vMix não confirmou a troca para o Preview solicitado.'); return {success:true,message:'Cut confirmado pelo estado real do vMix.'}; });
   const handleVMixFade = (durationMs = 1000) => reportAction(async () => { await multiSoftwareService.sendVMixCommand('Fade',undefined,durationMs); const state=await refreshVMixState(); if(state.program!==vmixPreviewInput) throw new Error('vMix não confirmou a transição Fade.'); return {success:true,message:'Fade confirmado pelo estado real do vMix.'}; });
   const handleVMixQuickPlay = () => reportAction(async () => { await multiSoftwareService.sendVMixCommand('QuickPlay'); await refreshVMixState(); return {success:true,message:'QuickPlay aceito e estado vMix atualizado a partir da API.'}; });
   const handleVMixSelectInput = (num:number,target:'preview'|'program') => reportAction(async () => { await multiSoftwareService.sendVMixCommand(target==='preview'?'PreviewInput':'ActiveInput',num); const state=await refreshVMixState(); if((target==='preview'?state.preview:state.program)!==num) throw new Error('vMix não confirmou o input solicitado.'); return {success:true,message:'Input confirmado pelo estado real do vMix.'}; });
-  const handleVMixToggleOverlay = (overlayNum:number) => reportAction(async () => { await multiSoftwareService.sendVMixCommand('OverlayInput'+overlayNum,6); await refreshVMixState(); return {success:true,message:'Comando de overlay enviado; estado atualizado pela leitura do vMix.'}; });
+  const handleVMixToggleOverlay = (overlayNum:number) => reportAction(async () => { const before=vmixOverlays[overlayNum]; if(typeof before!=='boolean') throw new Error('Estado atual do overlay '+overlayNum+' não foi fornecido pelo vMix.'); await multiSoftwareService.sendVMixCommand('OverlayInput'+overlayNum,6); const state=await refreshVMixState(); if(typeof state.overlays[overlayNum]!=='boolean'||state.overlays[overlayNum]===before) throw new Error('vMix não confirmou a mudança do overlay '+overlayNum+'.'); return {success:true,message:'Overlay '+overlayNum+' confirmado pelo estado XML do vMix.'}; });
   const handleVMixToggleMuteInput = (num:number) => reportAction(async () => { const before=vmixInputs.find(i=>i.number===num); if(!before) throw new Error('Input não encontrado no estado atual do vMix.'); await multiSoftwareService.sendVMixCommand('Audio',num); const state=await refreshVMixState(); const after=state.inputs.find(i=>i.number===num); if(!after||after.isAudioMuted===before.isAudioMuted) throw new Error('vMix não confirmou a alteração de mute.'); return {success:true,message:'Mute confirmado pelo estado real do vMix.'}; });
 
   // Streamlabs Desktop
@@ -502,7 +502,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand('FadeToBlack'); setVmixFadeToBlack(v=>!v); return result; })}
+                onClick={() => reportAction(async () => { await multiSoftwareService.sendVMixCommand('FadeToBlack'); await refreshVMixState(); return {success:true,message:'Comando FadeToBlack enviado e estado de entradas atualizado pelo vMix.'}; })}
                 className={`h-16 rounded-xl font-bold text-xs uppercase shadow-sm active:scale-95 transition flex flex-col items-center justify-center gap-1 cursor-pointer border ${
                   vmixFadeToBlack
                     ? 'bg-amber-500 text-slate-950 border-amber-600 animate-pulse font-black'
