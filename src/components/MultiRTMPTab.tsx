@@ -26,7 +26,6 @@ interface MultiRTMPTabProps {
   destinations: RTMPDestination[];
   onAddDestination: (dest: Omit<RTMPDestination, 'id'>) => void;
   onDeleteDestination: (id: string) => void;
-  onToggleDestination: (id: string) => void;
   onStartAllRTMP: () => void;
   onStopAllRTMP: () => void;
   onSyncAitumCanvas: () => void;
@@ -43,7 +42,6 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
   destinations,
   onAddDestination,
   onDeleteDestination,
-  onToggleDestination,
   onStartAllRTMP,
   onStopAllRTMP,
   onSyncAitumCanvas,
@@ -299,16 +297,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
                     >
                       <Share2 className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      onClick={() => onToggleDestination(dest.id)}
-                      className={`px-3 py-1.5 rounded text-xs font-bold transition ${
-                        dest.status === 'streaming'
-                          ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                          : 'bg-blue-600 hover:bg-blue-700 text-white'
-                      }`}
-                    >
-                      {dest.status === 'streaming' ? 'Parar' : 'Iniciar'}
-                    </button>
+                    <span className="text-xs text-slate-500">Controle pelo comando global Multi-RTMP</span>
                     <button
                       onClick={() => onDeleteDestination(dest.id)}
                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition"
