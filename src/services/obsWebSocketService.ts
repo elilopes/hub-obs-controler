@@ -362,6 +362,16 @@ export class OBSWebSocketService {
     const actualForeground=verified.sceneItems?.find((entry:any)=>entry.sourceName===foregroundSourceName) as any;
     if(!actualBackground||!actualForeground||Number(actualBackground.sceneItemIndex)!==Number(actualForeground.sceneItemIndex)+1)throw new Error('OBS não confirmou o fundo virtual imediatamente atrás de '+foregroundSourceName+' na cena '+sceneName+'.');
   }
+  public async sendSourceToTop(sceneName:string,sourceName:string):Promise<void> {
+    const client=this.requireConnection();
+    const current=await client.call('GetSceneItemList',{sceneName});
+    const item=current.sceneItems?.find((entry:any)=>entry.sourceName===sourceName) as any;
+    if(!item)throw new Error('Fonte '+sourceName+' não encontrada na cena '+sceneName+'.');
+    await client.call('SetSceneItemIndex',{sceneName,sceneItemId:Number(item.sceneItemId),sceneItemIndex:0});
+    const verified=await client.call('GetSceneItemList',{sceneName});
+    const actual=verified.sceneItems?.find((entry:any)=>entry.sourceName===sourceName) as any;
+    if(!actual||Number(actual.sceneItemIndex)!==0)throw new Error('OBS não confirmou a camada superior da fonte '+sourceName+'.');
+  }
   public async setSceneItemEnabled(sceneName:string,sceneItemId:number,enabled:boolean):Promise<void>{
     await this.requireConnection().call('SetSceneItemEnabled',{sceneName,sceneItemId,sceneItemEnabled:enabled});
     const items=await this.getSceneItems(sceneName);

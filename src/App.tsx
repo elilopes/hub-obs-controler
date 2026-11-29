@@ -596,9 +596,32 @@ export default function App() {
           }
         }
       }
-      if (sourceFilter || backgroundSource) {
+      const inputOverlay = patch.inputOverlay as { enabled: boolean; device: 'keyboard_mouse' | 'gamepad'; port: number } | undefined;
+      if (inputOverlay) {
+        const scenes = await obsService.fetchScenes();
+        if (inputOverlay.enabled) {
+          const url = new URL('/obs-input-overlay.html', window.location.origin);
+          url.searchParams.set('device', inputOverlay.device);
+          url.searchParams.set('port', String(Math.max(1, Math.min(65535, Math.round(inputOverlay.port || 16899)))));
+          const width = inputOverlay.device === 'gamepad' ? 560 : 820;
+          const height = inputOverlay.device === 'gamepad' ? 560 : 300;
+          for (const scene of scenes) {
+            await obsAdapter.addBrowserSource(scene.name, 'Hub - Input Overlay', url.toString(), width, height);
+            const item = (await obsService.getSceneItems(scene.name)).find(entry => entry.sourceName === 'Hub - Input Overlay');
+            if (!item) throw new Error('OBS não confirmou o Input Overlay na cena ' + scene.name + '.');
+            if (!item.sceneItemEnabled) await obsService.setSceneItemEnabled(scene.name, item.sceneItemId, true);
+            await obsService.sendSourceToTop(scene.name, 'Hub - Input Overlay');
+          }
+          const actual = await obsService.getInputSettings('Hub - Input Overlay');
+          if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a URL do Input Overlay.');
+        } else {
+          for (const scene of scenes) { const item = (await obsService.getSceneItems(scene.name)).find(entry => entry.sourceName === 'Hub - Input Overlay'); if (item?.sceneItemEnabled) await obsService.setSceneItemEnabled(scene.name, item.sceneItemId, false); }
+        }
+      }
+      if (sourceFilter || backgroundSource || inputOverlay) {
         if (transformOperation) setMaskOriginalTransforms(previous => { const next = { ...previous }; if (transformOperation!.restore) delete next[transformOperation!.key]; else if (!transformOperation!.hadOriginal) next[transformOperation!.key] = transformOperation!.original; return next; });
-        setStatusMessage({ text: sourceFilter && backgroundSource ? 'Filtro de vídeo e composição de fundo confirmados no OBS.' : sourceFilter ? 'Filtro OBS aplicado e verificado em ' + sourceFilter.sourceName + '.' : 'Composição de fundo virtual aplicada e verificada em todas as cenas.', color: '#16a34a' });
+        const message = inputOverlay ? (inputOverlay.enabled ? 'Fonte Input Overlay instalada e confirmada em todas as cenas; aguardando conexão do servidor WebSocket do plugin Input Overlay.' : 'Input Overlay ocultado e confirmado em todas as cenas.') : sourceFilter && backgroundSource ? 'Filtro de vídeo e composição de fundo confirmados no OBS.' : sourceFilter ? 'Filtro OBS aplicado e verificado em ' + sourceFilter.sourceName + '.' : 'Composição de fundo virtual aplicada e verificada em todas as cenas.';
+        setStatusMessage({ text: message, color: '#16a34a' });
         return;
       }
       if (sceneTransform) {

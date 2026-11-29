@@ -136,6 +136,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
 
   // 4. INPUT OVERLAY STATE
   const [overlayDevice, setOverlayDevice] = useState<'keyboard_mouse' | 'gamepad'>('keyboard_mouse');
+  const [inputOverlayEnabled, setInputOverlayEnabled] = useState<boolean>(false);
+  const [inputOverlayPort, setInputOverlayPort] = useState<number>(16899);
   const pressedKeys = new Set<string>();
   const mouseClicked: 'left' | 'right' | 'middle' | null = null;
 
@@ -219,6 +221,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
     }
     void applyColorGrade(lut).catch(error => triggerToast('Falha no filtro de cor OBS: ' + (error instanceof Error ? error.message : String(error))));
   };
+
+  const applyInputOverlay = async (enabled: boolean, device = overlayDevice, port = inputOverlayPort) => applyLiveEffect({ inputOverlay: { enabled, device, port } }, enabled ? 'Fonte Input Overlay criada no OBS; aguardando conexão com o plugin.' : 'Input Overlay desativado nas cenas do OBS.');
 
   const applyBackgroundRemoval = async (enabled: boolean, mode = bgRemovalMode, blur = blurIntensity) => {
     const sourceName = selectedFilterSource || sourceNames[0];
@@ -776,12 +780,13 @@ Integra o plugin OBS Background Removal (filtro `background_removal`, pipeline M
                 Input Overlay (Teclado, Mouse & Gamepad na Tela)
               </h4>
               <p className="text-xs text-slate-600">
-                Exibe um mouse ou teclado translúcido ou gamepad na tela e reflete em tempo real os botões e teclas pressionadas na live do OBS Studio para tutoriais e gameplays.
+A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket local. Requer plugin instalado, servidor WebSocket habilitado e hook de teclado/mouse ou gamepad ativo no OBS.
               </p>
 
+              <div className="space-y-1"><label className="text-xs font-bold text-slate-700">Porta WebSocket do plugin</label><input type="number" min="1" max="65535" value={inputOverlayPort} onChange={(e) => { const port = Math.max(1, Math.min(65535, Number(e.target.value) || 16899)); setInputOverlayPort(port); if (inputOverlayEnabled) void applyInputOverlay(true, overlayDevice, port); }} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" /><p className="text-[10px] text-slate-500">No OBS: Ferramentas → Input Overlay Settings → habilite WebSocket Server e o hook de teclado/mouse ou gamepad. Porta padrão 16899.</p></div>
               <div className="flex gap-2">
                 <button
-                  onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com captura global de teclado/mouse' }, 'Input Overlay ativado no OBS.')}
+                  onClick={() => { void applyInputOverlay(true, 'keyboard_mouse').then(ok => { if (ok) { setOverlayDevice('keyboard_mouse'); setInputOverlayEnabled(true); } }); }}
                   className={`flex-1 p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 ${
                     overlayDevice === 'keyboard_mouse'
                       ? 'bg-indigo-600 text-white border-indigo-600'
@@ -793,7 +798,7 @@ Integra o plugin OBS Background Removal (filtro `background_removal`, pipeline M
                 </button>
 
                 <button
-                  onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com suporte a gamepad' }, 'Input Overlay ativado no OBS.')}
+                  onClick={() => { void applyInputOverlay(true, 'gamepad').then(ok => { if (ok) { setOverlayDevice('gamepad'); setInputOverlayEnabled(true); } }); }}
                   className={`flex-1 p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 ${
                     overlayDevice === 'gamepad'
                       ? 'bg-indigo-600 text-white border-indigo-600'
@@ -805,22 +810,21 @@ Integra o plugin OBS Background Removal (filtro `background_removal`, pipeline M
                 </button>
               </div>
 
+              <button type="button" onClick={() => { void applyInputOverlay(false).then(ok => { if (ok) setInputOverlayEnabled(false); }); }} disabled={!inputOverlayEnabled} className="w-full rounded-lg bg-slate-700 text-white p-2 text-xs font-bold disabled:opacity-40">Desativar Input Overlay no OBS</button>
               <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs space-y-2">
                 <span className="font-bold text-slate-800 block">Prévia local (não transmitida):</span>
                 <p className="text-slate-500 text-[11px]">
                   Pressione qualquer tecla no seu teclado físico ou clique nos botões do mouse abaixo para ver a iluminação instantânea.
                 </p>
                 <div className="flex items-center gap-2 pt-1">
-                  <button
-                    onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com captura global do mouse' }, 'Mouse Overlay aplicado no OBS.')}
+                  <button disabled
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                       mouseClicked === 'left' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
                   >
                     Botão Esquerdo
                   </button>
-                  <button
-                    onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com captura global do mouse' }, 'Mouse Overlay aplicado no OBS.')}
+                  <button disabled
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                       mouseClicked === 'right' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
