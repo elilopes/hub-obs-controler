@@ -15,7 +15,7 @@ export interface WirecastLayerShot { layer:number; layerName:string; shotId:stri
 export interface StreamerBotAction { id:string; name:string; group?:string; enabled:boolean; icon?:string; color?:string; }
 
 declare global { interface Window { QWebChannel?: new (transport: WebSocket, callback: (channel: any) => void) => any } }
-type Pending = { resolve:(value:any)=>void; reject:(reason:Error)=>void; timer:number };
+type Pending = { software:BroadcastSoftwareId; resolve:(value:any)=>void; reject:(reason:Error)=>void; timer:number };
 export class MultiSoftwareService {
   private sockets = new Map<BroadcastSoftwareId, WebSocket>();
   private pending = new Map<string, Pending>();
@@ -67,17 +67,17 @@ export class MultiSoftwareService {
       return response;
     }finally{clearTimeout(timer);}
   }
-  private waitSocket(ws:WebSocket,timeoutMs=5000):Promise<void>{return new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{cleanup();reject(new Error('Tempo esgotado ao conectar WebSocket.'));},timeoutMs);const cleanup=()=>{clearTimeout(timer);ws.removeEventListener('open',onOpen);ws.removeEventListener('error',onError);};const onOpen=()=>{cleanup();resolve();};const onError=()=>{cleanup();reject(new Error('WebSocket recusou a conexão ou não está acessível.'));};ws.addEventListener('open',onOpen,{once:true});ws.addEventListener('error',onError,{once:true});});}
+  private waitSocket(ws:WebSocket,timeoutMs=5000):Promise<void>{return new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{cleanup();try{ws.close();}catch{}reject(new Error('Tempo esgotado ao conectar WebSocket. Verifique host, porta, firewall e se o serviço está ativo.'));},timeoutMs);const cleanup=()=>{clearTimeout(timer);ws.removeEventListener('open',onOpen);ws.removeEventListener('error',onError);ws.removeEventListener('close',onClose);};const onOpen=()=>{cleanup();resolve();};const onError=()=>{cleanup();reject(new Error('WebSocket recusou a conexão. Confirme que a API está habilitada e que a porta/credencial estão corretas.'));};const onClose=()=>{cleanup();reject(new Error('O programa encerrou o WebSocket antes de concluir a conexão. Verifique a versão e as permissões da API.'));};ws.addEventListener('open',onOpen,{once:true});ws.addEventListener('error',onError,{once:true});ws.addEventListener('close',onClose,{once:true});});}
   private attachRpcSocket(id:BroadcastSoftwareId,ws:WebSocket){
     ws.onmessage=(event)=>{const frame=String(event.data);if(frame==='o'||frame==='h'||frame==='c')return;let messages:string[]=[];try{messages=frame.startsWith('a')?JSON.parse(frame.slice(1)):[frame];}catch{return;}for(const raw of messages){let msg:any;try{msg=JSON.parse(raw);}catch{continue;}const requestId=String(msg.id??msg.requestId??'');const pending=this.pending.get(requestId);if(pending){window.clearTimeout(pending.timer);this.pending.delete(requestId);if(msg.error||msg.status==='error'||msg.success===false)pending.reject(new Error(msg.error?.message||msg.error||msg.message||'O programa rejeitou a solicitação.'));else pending.resolve(msg);}this.notify('softwareEvent',{software:id,data:msg});}};
     ws.onclose=()=>{this.update(id,{connected:false,connecting:false,error:'WebSocket encerrado pelo programa.'});this.rejectPending(id,new Error('Conexão encerrada pelo programa.'));};
     ws.onerror=()=>this.update(id,{error:'Erro de transporte WebSocket.'});
   }
-  private rejectPending(id:BroadcastSoftwareId,error:Error){for(const [key,p] of this.pending){window.clearTimeout(p.timer);p.reject(error);this.pending.delete(key);}}
+  private rejectPending(id:BroadcastSoftwareId,error:Error){for(const [key,p] of this.pending){if(p.software!==id)continue;window.clearTimeout(p.timer);p.reject(error);this.pending.delete(key);}}
   private async rpc(id:BroadcastSoftwareId,payload:any,timeoutMs=5000):Promise<any>{
     if(!this.configs[id].connected&&!this.configs[id].connecting)throw new Error(`${this.configs[id].name} não está conectado.`);const ws=this.sockets.get(id);if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error(`Canal WebSocket de ${id} não está aberto.`);
     const requestId=String(payload.id??payload.requestId??Date.now());payload.id=requestId;
-    const result=new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{this.pending.delete(requestId);reject(new Error(`Sem confirmação do ${this.configs[id].name} para a solicitação ${requestId}.`));},timeoutMs);this.pending.set(requestId,{resolve,reject,timer});});
+    const result=new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{this.pending.delete(requestId);reject(new Error(`Sem confirmação do ${this.configs[id].name} para a solicitação ${requestId}.`));},timeoutMs);this.pending.set(requestId,{software:id,resolve,reject,timer});});
     ws.send(id==='streamlabs'?JSON.stringify([JSON.stringify(payload)]):JSON.stringify(payload));return result;
   }
   public async connectSoftware(id:BroadcastSoftwareId,host:string,port:number,tokenOrPassword?:string,_simulated=false):Promise<{success:boolean;message:string}>{

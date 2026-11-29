@@ -35,12 +35,12 @@ test('OAuth authorization, refresh, origin protection, audit and revocation',asy
  const preload=join(tempDir,'mock-provider.mjs');
  const scope=requiredScopes.join(' ');
  const mock=`const scope=${JSON.stringify(scope)};
- globalThis.fetch=async(input,init={})=>{
+ let failNextRefresh=true;\n globalThis.fetch=async(input,init={})=>{
   const url=typeof input==='string'?input:input.url;
   if(url==='https://oauth2.googleapis.com/token'){
    const body=new URLSearchParams(init.body||'');
    if(body.get('grant_type')==='authorization_code')return new Response(JSON.stringify({access_token:'access-initial',refresh_token:'refresh-test',expires_in:1,scope}),{status:200,headers:{'content-type':'application/json'}});
-   if(body.get('grant_type')==='refresh_token')return new Response(JSON.stringify({access_token:'access-refreshed',refresh_token:'refresh-test-rotated',expires_in:3600,scope}),{status:200,headers:{'content-type':'application/json'}});
+   if(body.get('grant_type')==='refresh_token'&&failNextRefresh){failNextRefresh=false;return new Response(JSON.stringify({error:'temporarily_unavailable'}),{status:503,headers:{'content-type':'application/json'}});}\n   if(body.get('grant_type')==='refresh_token')return new Response(JSON.stringify({access_token:'access-refreshed',refresh_token:'refresh-test-rotated',expires_in:3600,scope}),{status:200,headers:{'content-type':'application/json'}});
   }
   if(url==='https://openidconnect.googleapis.com/v1/userinfo')return new Response(JSON.stringify({sub:'user-1',email:'admin@example.com',name:'OAuth Test'}),{status:200,headers:{'content-type':'application/json'}});
   if(url==='https://oauth2.googleapis.com/revoke')return new Response('',{status:200});
@@ -71,6 +71,12 @@ test('OAuth authorization, refresh, origin protection, audit and revocation',asy
   assert.equal(authUrl.searchParams.get('code_challenge_method'),'S256');
   const callback=await fetch(base+'/api/oauth/google/callback?state='+encodeURIComponent(authUrl.searchParams.get('state'))+'&code=authorization-code',{headers:{cookie}});
   assert.equal(callback.status,200);
+  const temporaryStatus=await fetch(base+'/api/oauth/google/status?purpose=youtube',{headers:{cookie}});
+  const temporaryAccount=await temporaryStatus.json();
+  assert.equal(temporaryStatus.status,503,'temporary provider outage must not delete the saved connection');
+  assert.equal(temporaryAccount.connected,true);
+  assert.equal(temporaryAccount.stale,true);
+  assert.equal(temporaryAccount.profile.email,'admin@example.com');
   const status=await fetch(base+'/api/oauth/google/status?purpose=youtube',{headers:{cookie}});
   const account=await status.json();
   assert.equal(status.status,200);

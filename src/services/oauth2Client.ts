@@ -23,7 +23,7 @@ async function api<T>(path:string,init:RequestInit={}):Promise<T>{
 
 export async function connectOAuth(provider:OAuthProvider,purpose='default'):Promise<OAuthProfile>{
   const popup=window.open('/api/oauth/'+provider+'/start?purpose='+encodeURIComponent(purpose),'hub-oauth-'+provider,'popup,width=620,height=760');
-  if(!popup)throw new OAuthClientError('O navegador bloqueou a janela OAuth. Permita pop-ups para o domínio do Hub e tente novamente.','' as any,'popup_blocked');
+  if(!popup)throw new OAuthClientError('O navegador bloqueou a janela OAuth. Permita pop-ups para o domínio do Hub e tente novamente.',undefined,'popup_blocked');
   return new Promise((resolve,reject)=>{
     let settled=false;
     const cleanup=()=>{window.removeEventListener('message',onMessage);window.clearInterval(closedPoll);window.clearTimeout(timer);};
@@ -33,8 +33,8 @@ export async function connectOAuth(provider:OAuthProvider,purpose='default'):Pro
       if(event.data.success&&event.data.profile)finish(()=>resolve(event.data.profile as OAuthProfile));
       else finish(()=>reject(new OAuthClientError(event.data.error||'O provedor recusou a autenticação OAuth. Verifique os escopos e as configurações do aplicativo.')));
     };
-    const closedPoll=window.setInterval(()=>{if(popup.closed)finish(()=>reject(new OAuthClientError('A janela de autorização foi fechada antes da confirmação. Nenhuma conexão foi confirmada.','' as any,'popup_closed')));},500);
-    const timer=window.setTimeout(()=>finish(()=>{if(!popup.closed)popup.close();reject(new OAuthClientError('Tempo esgotado após 3 minutos aguardando a autorização OAuth. Verifique o consentimento no provedor e tente novamente.','' as any,'timeout'));}),180000);
+    const closedPoll=window.setInterval(()=>{if(popup.closed)finish(()=>reject(new OAuthClientError('A janela de autorização foi fechada antes da confirmação. Nenhuma conexão foi confirmada.',undefined,'popup_closed')));},500);
+    const timer=window.setTimeout(()=>finish(()=>{if(!popup.closed)popup.close();reject(new OAuthClientError('Tempo esgotado após 3 minutos aguardando a autorização OAuth. Verifique o consentimento no provedor e tente novamente.',undefined,'timeout'));}),180000);
     window.addEventListener('message',onMessage);
   });
 }
