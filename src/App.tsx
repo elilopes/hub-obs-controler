@@ -264,8 +264,13 @@ export default function App() {
         });
         if(pluginChecks[1].status==='fulfilled')setAitumStreaming(pluginChecks[1].value.streaming);
         if(pluginChecks[0].status==='fulfilled'){
-          const outputs=await obsService.getMultiRtmpOutputStatuses();
-          setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:item.server||'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
+          try {
+            const outputs=await obsService.getMultiRtmpOutputStatuses();
+            setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:item.server||'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
+          } catch(pluginError) {
+            setObsPluginStatus(prev=>({...prev,multiRtmp:'missing'}));
+            console.warn('OBS conectado; inventário Multi-RTMP indisponível:',pluginError);
+          }
         }
         try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){console.warn('Mixer inicial não disponível:',error);}
         try { const filters=await obsService.getSourceFilters('Mic/Aux');if(filters.length)setFiltersEnabled(filters.every(filter=>filter.filterEnabled)); } catch(error){console.warn('Filtros iniciais não disponíveis:',error);}
