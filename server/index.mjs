@@ -200,7 +200,7 @@ async function handlePTZ(req,res,url){
       const timer=setTimeout(()=>{socket.close();reject(new Error('Câmera não enviou ACK VISCA dentro de 1800ms.'));},1800);
       socket.on('error',error=>{clearTimeout(timer);socket.close();reject(error);});
       socket.on('message',message=>{
-        const found=message.includes(0x90)&&message.some((byte,index)=>byte===0x4f&&message[index-1]===0x90)&&message.includes(0xff);
+        const found=message.includes(0x90)&&message.some((byte,index)=>(byte&0xf0)===0x40&&message[index-1]===0x90)&&message.includes(0xff);
         if(found){clearTimeout(timer);socket.close();resolve({bytes:message.length,sequence:seq});}
       });
       socket.send(packet,port,host,error=>{if(error){clearTimeout(timer);socket.close();reject(error);}});
