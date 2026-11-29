@@ -188,7 +188,12 @@ async function handlePTZ(req,res,url){
     const origin=req.headers.origin;
     if(!origin||new URL(origin).host!==req.headers.host)throw new Error('Origem da solicitação PTZ não autorizada.');
     const sid=sessionId(req,res);
-    if(!sessions.has(sid))throw new Error('Sessão do Hub inválida.');
+    const session=sessions.get(sid);
+    if(!session)throw new Error('Sessão do Hub inválida.');
+    const allowedEmails=(process.env.PTZ_ALLOWED_EMAILS||'').split(',').map(value=>value.trim().toLowerCase()).filter(Boolean);
+    if(!allowedEmails.length)throw new Error('PTZ bloqueado: configure PTZ_ALLOWED_EMAILS com os e-mails autorizados.');
+    const authenticatedEmails=[...session.tokens.values()].map(entry=>String(entry.profile?.email||'').toLowerCase()).filter(Boolean);
+    if(!authenticatedEmails.some(email=>allowedEmails.includes(email)))throw new Error('Conta OAuth atual não está autorizada a controlar a câmera PTZ.');
     const host=process.env.PTZ_HOST||'';
     const port=Number(process.env.PTZ_PORT||52381);
     if(!isPrivateIPv4(host))throw new Error('Configure PTZ_HOST com o IPv4 privado da câmera VISCA-over-IP.');
