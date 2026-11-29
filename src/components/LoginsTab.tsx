@@ -893,8 +893,8 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     };
     try {
       const saved = localStorage.getItem('central_hub_platform_api_creds');
-      const merged = saved ? { ...defaults, ...JSON.parse(saved) } : { ...defaults };
-      for (const provider of ['youtube','twitch','meet','discord']) {
+      const merged: Record<string, {clientId:string;clientSecret:string;serverUrl:string;streamKey:string}> = saved ? { ...defaults, ...JSON.parse(saved) } : { ...defaults };
+      for (const provider of ['youtube','twitch','meet','discord'] as const) {
         merged[provider] = { ...defaults[provider], ...(merged[provider] || {}), clientId:'', clientSecret:'' };
       }
       return merged;
