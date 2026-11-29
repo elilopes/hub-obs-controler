@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, relative, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -70,10 +70,6 @@ function callbackUrl(provider) {
 }
 function pkceChallenge(verifier) {
   return createHash('sha256').update(verifier).digest('base64url');
-}
-async function readBody(req) {
-  let body=''; for await (const chunk of req) body += chunk;
-  return body ? JSON.parse(body) : {};
 }
 async function profileFor(provider, config, token) {
   const headers = { authorization: 'Bearer '+token.access_token };
@@ -186,7 +182,8 @@ const server=http.createServer(async(req,res)=>{
   try {
     let pathname=decodeURIComponent(url.pathname);
     let file=normalize(join(DIST,pathname));
-    if(!file.startsWith(DIST)) throw new Error('Invalid path');
+    const rel=relative(DIST,file);
+    if(rel.startsWith('..')||isAbsolute(rel)) throw new Error('Invalid path');
     try { const info=await stat(file);if(info.isDirectory())file=join(file,'index.html'); }
     catch { file=join(DIST,'index.html'); }
     const data=await readFile(file);
