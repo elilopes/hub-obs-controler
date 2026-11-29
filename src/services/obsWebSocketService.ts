@@ -152,7 +152,7 @@ export class OBSWebSocketService {
     if (!probe) throw new Error('Não existe rotina de descoberta validada para o plugin '+vendorName+'.');
     const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType: probe, requestData: {} });
     const data = response.responseData;
-    if (!data || data.success === false) throw new Error('Plugin/API '+vendorName+' não respondeu ao teste '+probe+'. Instale a versão compatível e reinicie o OBS.');
+    if (!data || data.success === false || (vendorName === 'aitum-vertical-canvas' && data.success !== true)) throw new Error('Plugin/API '+vendorName+' não respondeu ao teste '+probe+'. Instale a versão compatível e reinicie o OBS.');
     if (vendorName === 'sorayuki.multi_rtmp' && !Array.isArray(data.targets)) throw new Error('Multi-RTMP respondeu, mas não retornou a lista de destinos. A API compatível não está disponível.');
     return true;
   }
@@ -169,7 +169,7 @@ export class OBSWebSocketService {
     while(Date.now()<deadline) {
       try {
         const status=await this.callVendor('aitum-vertical-canvas','status',{width,height});
-        if(status.success===true&&Boolean(status.streaming)===expectedStreaming) return {streaming:Boolean(status.streaming),recording:Boolean(status.recording)};
+        if(status.success===true&&typeof status.streaming==='boolean'&&typeof status.recording==='boolean'&&status.streaming===expectedStreaming) return {streaming:status.streaming,recording:status.recording};
         lastError='Estado atual streaming='+String(status.streaming);
       } catch(error) { lastError=error instanceof Error?error.message:String(error); }
       await new Promise(resolve=>setTimeout(resolve,250));
@@ -208,7 +208,7 @@ export class OBSWebSocketService {
     }
     if (current?.success !== true || current.scene !== scene) throw new Error('Aitum Vertical não confirmou a cena sincronizada. Esperada: '+scene+'; atual: '+String(current?.scene||'desconhecida'));
     const status = await this.callVendor('aitum-vertical-canvas','status',{width,height});
-    if (status.success !== true) throw new Error('Aitum Vertical não confirmou o canvas '+width+'x'+height+'.');
+    if (status.success !== true || typeof status.streaming !== 'boolean' || typeof status.recording !== 'boolean') throw new Error('Aitum Vertical não confirmou o estado do canvas '+width+'x'+height+'.');
     const version = await this.callVendor('aitum-vertical-canvas','version');
     if (version.success !== true || typeof version.version !== 'string') throw new Error('Versão do Aitum Vertical não foi confirmada.');
     return {version:version.version,scene,streaming:Boolean(status.streaming),recording:Boolean(status.recording)};
@@ -220,7 +220,7 @@ export class OBSWebSocketService {
     const version = await this.callVendor(vendorName, 'version');
     if (version.success !== true || typeof version.version !== 'string') throw new Error('Aitum Vertical não confirmou a versão da API.');
     const status = await this.callVendor(vendorName, 'status', { width, height });
-    if (status.success !== true) throw new Error(`Aitum Vertical não encontrou um canvas ${width}x${height}.`);
+    if (status.success !== true || typeof status.streaming !== 'boolean' || typeof status.recording !== 'boolean') throw new Error(`Aitum Vertical não confirmou o estado do canvas ${width}x${height}.`);
     return { version: version.version, width, height, streaming: Boolean(status.streaming), recording: Boolean(status.recording) };
   }
 
@@ -231,10 +231,10 @@ export class OBSWebSocketService {
     const outputs = response.targets ?? response.outputs ?? response.destinations;
     if (!Array.isArray(outputs) || outputs.length === 0) throw new Error('O plugin Multi-RTMP não forneceu a lista real de saídas; estado dos destinos permanece desconhecido.');
     return outputs.map((item: any) => {
-      const id = String(item.id ?? item.key ?? item.name ?? '');
-      const name = String(item.name ?? item.title ?? id);
-      const raw = item.streaming ?? item.is_streaming ?? item.outputActive ?? item.active;
-      if (!id || typeof raw !== 'boolean') throw new Error('Resposta do Multi-RTMP sem identificador ou estado booleano por saída.');
+      const id = String(item.id ?? item.key ?? '');
+      const name = String(item.name ?? item.title ?? '');
+      const raw = item.streaming ?? item.is_streaming ?? item.outputActive;
+      if (!id || !name || typeof raw !== 'boolean') throw new Error('Resposta do Multi-RTMP sem identificador ou estado booleano por saída.');
       return { id, name, streaming: raw };
     });
   }
