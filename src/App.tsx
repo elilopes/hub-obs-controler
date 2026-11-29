@@ -218,6 +218,7 @@ export default function App() {
 
   // Aitum Vertical state
   const [aitumStreaming, setAitumStreaming] = useState(false);
+  const [obsPluginStatus, setObsPluginStatus] = useState<{multiRtmp:'unknown'|'installed'|'missing';aitum:'unknown'|'installed'|'missing'}>({multiRtmp:'unknown',aitum:'unknown'});
 
   // Automation Rules
   const [rules, setRules] = useState<AutomationRule[]>([
@@ -265,6 +266,14 @@ export default function App() {
       setStatusMessage({ text: `Conectando ao OBS em ${profile.host}:${profile.port}...`, color: '#eab308' });
       try {
         const res = await obsService.connect(profile.host, profile.port, profile.password);
+        const pluginChecks = await Promise.allSettled([
+          obsService.verifyMultiRtmpPlugin(),
+          obsService.verifyVendorInstalled('aitum-vertical-canvas'),
+        ]);
+        setObsPluginStatus({
+          multiRtmp: pluginChecks[0].status === 'fulfilled' ? 'installed' : 'missing',
+          aitum: pluginChecks[1].status === 'fulfilled' ? 'installed' : 'missing',
+        });
         setObsConfig((prev) => ({
           ...prev,
           connected: true,
@@ -955,6 +964,7 @@ export default function App() {
               onStartAitumVertical={handleStartAitum}
               onStopAitumVertical={handleStopAitum}
               aitumStreaming={aitumStreaming}
+              pluginStatus={obsPluginStatus}
               activeStreamKey={activeStreamKey}
               streamKeyLabel={streamKeyLabel}
               onExecuteCrossCopy={handleExecuteCrossStreamCopy}
