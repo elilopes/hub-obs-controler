@@ -84,6 +84,19 @@ function safeEqual(a,b) {
   const x=Buffer.from(String(a)); const y=Buffer.from(String(b));
   return x.length===y.length && timingSafeEqual(x,y);
 }
+function requiredScopes(provider,purpose) {
+  if(provider==='google') return purpose==='meet'
+    ? ['openid','https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/userinfo.profile','https://www.googleapis.com/auth/meetings.space.readonly','https://www.googleapis.com/auth/meetings.space.created']
+    : ['openid','https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/userinfo.profile','https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.force-ssl'];
+  if(provider==='twitch') return ['user:read:email','channel:manage:broadcast'];
+  return ['identify','email'];
+}
+function grantedScopeList(scope) {
+  if(Array.isArray(scope)) return scope.map(String);
+  if(typeof scope==='string') return scope.split(/\\s+/).filter(Boolean);
+  return [];
+}
+
 async function refreshTokenIfNeeded(provider, config, entry) {
   if (entry.expiresAt > Date.now() + 60000) return entry;
   if (!entry.refreshToken) return null;
@@ -141,10 +154,12 @@ async function handleOAuth(req,res,url) {
       const tokenResponse=await fetch(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});
       const token=await tokenResponse.json();
       if(!tokenResponse.ok||!token.access_token) throw new Error(token.error_description||token.message||'Falha na troca do authorization code.');
+      const granted=grantedScopeList(token.scope);const required=requiredScopes(provider,pending.purpose);const missing=required.filter(scope=>!granted.includes(scope));
+      if(missing.length) throw new Error('O provedor não concedeu todos os escopos exigidos: '+missing.join(', '));
       const profile=await profileFor(provider,config,token);
       if(!profile) throw new Error('O provedor não retornou uma identidade autenticada.');
       const session=sessions.get(sid);
-      session.tokens.set(provider+':'+pending.purpose,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:token.scope||config.scopes.join(' '),profile,purpose:pending.purpose});
+      session.tokens.set(provider+':'+pending.purpose,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:granted.join(' '),profile,purpose:pending.purpose});
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});
       res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+scriptJson(provider)+',purpose:'+scriptJson(pending.purpose)+',profile:'+scriptJson(profile)+'},'+scriptJson(origin)+');window.close();</script></body></html>');
     } catch(error) { fail(error.message); }
