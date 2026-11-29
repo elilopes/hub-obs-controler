@@ -135,7 +135,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   };
 
   const reportAction = async (action: () => Promise<{ success: boolean; message: string }>) => {
-    try { const result = await action(); setStatusNotification(result.message); }
+    try { const result = await action(); if (!result || result.success !== true) throw new Error(result?.message || 'A operação não foi confirmada pelo serviço remoto.'); setStatusNotification(result.message); }
     catch (error) { setStatusNotification(`Falha: ${error instanceof Error ? error.message : String(error)}`); }
     window.setTimeout(() => setStatusNotification(null), 4500);
   };
@@ -656,7 +656,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand(vmixIsStreaming?'StopStreaming':'StartStreaming'); setVmixIsStreaming(v=>!v); return result; })}
+                  onClick={() => reportAction(async () => { await multiSoftwareService.sendVMixCommand(vmixIsStreaming?'StopStreaming':'StartStreaming'); const state=await refreshVMixState(); if(state.isStreaming===vmixIsStreaming) throw new Error('vMix não confirmou a mudança do estado de transmissão.'); return {success:true,message:'Estado de transmissão confirmado pela API vMix.'}; })}
                   className={`py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                     vmixIsStreaming
                       ? 'bg-rose-600 text-white shadow-rose-600/20'
@@ -669,7 +669,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand(vmixIsRecording?'StopRecording':'StartRecording'); setVmixIsRecording(v=>!v); return result; })}
+                  onClick={() => reportAction(async () => { await multiSoftwareService.sendVMixCommand(vmixIsRecording?'StopRecording':'StartRecording'); const state=await refreshVMixState(); if(state.isRecording===vmixIsRecording) throw new Error('vMix não confirmou a mudança do estado de gravação.'); return {success:true,message:'Estado de gravação confirmado pela API vMix.'}; })}
                   className={`py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                     vmixIsRecording
                       ? 'bg-amber-600 text-white'
@@ -713,7 +713,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('toggleStreaming','StreamingService'); setSlobsIsStreaming(v=>!v); return result; })}
+                  onClick={() => reportAction(async () => { await multiSoftwareService.sendStreamlabsRPC('toggleStreaming','StreamingService'); const state=await multiSoftwareService.getStreamlabsStreamingStatus(); if(state===slobsIsStreaming) throw new Error('Streamlabs não confirmou a mudança do estado de transmissão.'); setSlobsIsStreaming(state); return {success:true,message:'Estado de transmissão confirmado pelo Streamlabs.'}; })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                     slobsIsStreaming
                       ? 'bg-rose-600 text-white'
@@ -778,7 +778,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleSlobsToggleSourceVisibility(src.id)}
+                    onClick={() => handleSlobsToggleSourceVisibility(src.resourceId)}
                     className={`p-1.5 rounded-lg transition cursor-pointer ${
                       src.visible
                         ? 'bg-emerald-100 text-emerald-800'
@@ -847,17 +847,13 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
             {/* Cenas PRISM */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                { id: 'prism-scene-1', name: 'Câmera Principal + Filtro Beauty' },
-                { id: 'prism-scene-2', name: 'Tela do Celular + Avatar Interativo' },
-                { id: 'prism-scene-3', name: 'Abertura Vinheta PRISM Studio' },
-              ].map((sc) => {
-                const isActive = prismActiveScene === sc.id;
+              {prismScenes.map((sceneName) => {
+                const isActive = prismActiveScene === sceneName;
                 return (
                   <button
-                    key={sc.id}
+                    key={sceneName}
                     type="button"
-                    onClick={() => handlePrismSelectScene(sc.id, sc.name)}
+                    onClick={() => handlePrismSelectScene(sceneName)}
                     className={`p-4 rounded-xl border text-left transition cursor-pointer ${
                       isActive
                         ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-500/30'
@@ -867,7 +863,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
                     <span className="text-[10px] font-bold text-amber-700 uppercase block mb-1">
                       {prismMode === 'vertical' ? 'Layout 9:16' : 'Layout 16:9'}
                     </span>
-                    <h5 className="font-bold text-xs text-slate-800">{sc.name}</h5>
+                    <h5 className="font-bold text-xs text-slate-800">{sceneName}</h5>
                   </button>
                 );
               })}
@@ -879,7 +875,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendPrismCommand('ToggleStream'); setPrismIsStreaming(v=>!v); return result; })}
+                onClick={() => reportAction(async () => { await multiSoftwareService.sendPrismCommand(prismIsStreaming?'StopStream':'StartStream'); const state=await multiSoftwareService.getPrismState(); if(state.streaming===prismIsStreaming) throw new Error('PRISM não confirmou a mudança do estado de transmissão.'); setPrismIsStreaming(state.streaming); return {success:true,message:'Estado de transmissão confirmado pelo PRISM.'}; })}
                 className={`ml-auto px-4 py-1.5 rounded-lg text-xs font-bold transition text-white cursor-pointer ${
                   prismIsStreaming ? 'bg-rose-600' : 'bg-amber-600 hover:bg-amber-700'
                 }`}
