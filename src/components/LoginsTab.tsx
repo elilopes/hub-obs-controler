@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { StreamAccountProfile } from '../types';
 import { UnbundledOAuthBlocks, PlatformBlockItem } from './UnbundledOAuthBlocks';
+import { connectOAuth, disconnectOAuth, getOAuthStatus } from '../services/oauth2Client';
 
 const YouTubeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -600,7 +601,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // YouTube Live OAuth2 State (Google Identity / YouTube Live Streaming API)
   const [isYouTubeConnected, setIsYouTubeConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_yt_auth') !== 'false';
+      return false;
     } catch {
       return true;
     }
@@ -608,10 +609,10 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [isYouTubeAuthenticating, setIsYouTubeAuthenticating] = useState<boolean>(false);
   const [isRefreshingYouTubeKey, setIsRefreshingYouTubeKey] = useState<boolean>(false);
   const [youtubeAccount, setYoutubeAccount] = useState({
-    channelTitle: 'Canal Oficial Central Hub',
-    channelId: 'UC_hub_transmissao_a51r',
-    email: 'liclopes@gmail.com',
-    streamKey: 'cgwr-kmv8-11fh-aaws-a51r',
+    channelTitle: '',
+    channelId: '',
+    email: '',
+    streamKey: '',
     serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
     backupServerUrl: 'rtmp://b.rtmp.youtube.com/live2?backup=1',
     broadcastStatus: 'Pronto para Transmissão',
@@ -639,7 +640,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Twitch OAuth2 State (Twitch Helix API)
   const [isTwitchConnected, setIsTwitchConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_twitch_auth') !== 'false';
+      return false;
     } catch {
       return true;
     }
@@ -647,9 +648,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [isTwitchAuthenticating, setIsTwitchAuthenticating] = useState<boolean>(false);
   const [isRefreshingTwitchKey, setIsRefreshingTwitchKey] = useState<boolean>(false);
   const [twitchAccount, setTwitchAccount] = useState({
-    username: 'hubstreamerbr',
-    displayName: 'Hub Streamer Brasil',
-    streamKey: 'live_88319203_xYzK9182aaLMNOP192',
+    username: '',
+    displayName: '',
+    streamKey: '',
     serverUrl: 'rtmp://live.twitch.tv/app',
     category: 'Conversando / Just Chatting',
     title: 'Transmissão Ao Vivo com OBS Central Hub!',
@@ -771,16 +772,16 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [meetSubMode, setMeetSubMode] = useState<'cam' | 'oauth'>('cam');
   const [isMeetConnected, setIsMeetConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_meet_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
   });
   const [isMeetAuthenticating, setIsMeetAuthenticating] = useState<boolean>(false);
   const [meetAccount, setMeetAccount] = useState({
-    workspaceAccount: 'liclopes@gmail.com (Google Workspace)',
-    roomCode: 'meet.google.com/hub-live-cast',
-    streamKey: 'meet_yt_live_sync_88291a',
+    workspaceAccount: '',
+    roomCode: '',
+    streamKey: '',
     serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
     driveBackup: 'Gravando no Google Drive Corporativo',
   });
@@ -1083,27 +1084,16 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // YouTube OAuth2 & Live Streaming API Connection
-  const handleConnectYouTubeOAuth2 = () => {
-    setIsYouTubeAuthenticating(true);
-    setYoutubeSuccessMsg(null);
-    setTimeout(() => {
-      setIsYouTubeAuthenticating(false);
-      setIsYouTubeConnected(true);
-      try {
-        localStorage.setItem('central_hub_yt_auth', 'true');
-      } catch {}
-      setYoutubeSuccessMsg('Conta Google autenticada! Chave de transmissão do YouTube recuperada via API.');
-      setTimeout(() => setYoutubeSuccessMsg(null), 4000);
-    }, 1200);
+  const handleConnectYouTubeOAuth2 = async () => {
+    setIsYouTubeAuthenticating(true);setYoutubeSuccessMsg(null);
+    try { const profile=await connectOAuth('google','youtube');setIsYouTubeConnected(true);setYoutubeAccount(prev=>({...prev,channelTitle:String(profile.name||profile.email||''),email:String(profile.email||''),channelId:String(profile.sub||''),streamKey:''}));setYoutubeSuccessMsg('Google OAuth2 validado pelo provedor. A chave de transmissão não é inventada nem recuperada sem consulta específica à YouTube Live API.'); }
+    catch(error){setIsYouTubeConnected(false);setYoutubeSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
+    finally{setIsYouTubeAuthenticating(false);}
   };
 
-  const handleDisconnectYouTube = () => {
-    setIsYouTubeConnected(false);
-    try {
-      localStorage.setItem('central_hub_yt_auth', 'false');
-    } catch {}
-    setYoutubeSuccessMsg('Sessão Google / YouTube desconectada.');
-    setTimeout(() => setYoutubeSuccessMsg(null), 3000);
+  const handleDisconnectYouTube = async () => {
+    try { await disconnectOAuth('google');setIsYouTubeConnected(false);setYoutubeAccount(prev=>({...prev,streamKey:''}));setYoutubeSuccessMsg('Conta Google desconectada e token revogado quando suportado pelo provedor.'); }
+    catch(error){setYoutubeSuccessMsg('Falha ao desconectar Google: '+(error instanceof Error?error.message:String(error)));}
   };
 
   const handleRefreshYouTubeKey = () => {
@@ -1177,27 +1167,16 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Twitch OAuth2 Handlers (Twitch Helix API)
-  const handleConnectTwitchOAuth2 = () => {
-    setIsTwitchAuthenticating(true);
-    setTwitchSuccessMsg(null);
-    setTimeout(() => {
-      setIsTwitchAuthenticating(false);
-      setIsTwitchConnected(true);
-      try {
-        localStorage.setItem('central_hub_twitch_auth', 'true');
-      } catch {}
-      setTwitchSuccessMsg('Canal Twitch autenticado via Helix API! Chave de transmissão e chat vinculados.');
-      setTimeout(() => setTwitchSuccessMsg(null), 4000);
-    }, 1200);
+  const handleConnectTwitchOAuth2 = async () => {
+    setIsTwitchAuthenticating(true);setTwitchSuccessMsg(null);
+    try { const profile=await connectOAuth('twitch');setIsTwitchConnected(true);setTwitchAccount(prev=>({...prev,username:String(profile.login||profile.username||''),displayName:String(profile.display_name||profile.login||''),streamKey:''}));setTwitchSuccessMsg('Twitch OAuth2 validado pela Helix API. A stream key não é exposta nem gerada automaticamente.'); }
+    catch(error){setIsTwitchConnected(false);setTwitchSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
+    finally{setIsTwitchAuthenticating(false);}
   };
 
-  const handleDisconnectTwitch = () => {
-    setIsTwitchConnected(false);
-    try {
-      localStorage.setItem('central_hub_twitch_auth', 'false');
-    } catch {}
-    setTwitchSuccessMsg('Sessão Twitch desconectada.');
-    setTimeout(() => setTwitchSuccessMsg(null), 3000);
+  const handleDisconnectTwitch = async () => {
+    try { await disconnectOAuth('twitch');setIsTwitchConnected(false);setTwitchAccount(prev=>({...prev,streamKey:''}));setTwitchSuccessMsg('Conta Twitch desconectada e token revogado quando suportado pelo provedor.'); }
+    catch(error){setTwitchSuccessMsg('Falha ao desconectar Twitch: '+(error instanceof Error?error.message:String(error)));}
   };
 
   const handleRefreshTwitchKey = () => {
@@ -1340,40 +1319,18 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Discord OAuth2 & Live Webhook Alert Handlers
-  const handleConnectDiscordOAuth2 = () => {
-    setIsDiscordAuthenticating(true);
-    setDiscordSuccessMsg(null);
-    setTimeout(() => {
-      setIsDiscordAuthenticating(false);
-      setIsDiscordConnected(true);
-      try {
-        localStorage.setItem('central_hub_discord_auth', 'true');
-      } catch {}
-      setDiscordSuccessMsg('Bot e Webhook do Discord autorizados no servidor via OAuth2!');
-      setTimeout(() => setDiscordSuccessMsg(null), 4000);
-    }, 1200);
+  const handleConnectDiscordOAuth2 = async () => {
+    setIsDiscordAuthenticating(true);setDiscordSuccessMsg(null);
+    try { const profile=await connectOAuth('discord');setIsDiscordConnected(true);setDiscordAccount(prev=>({...prev,botName:String(profile.username||profile.global_name||profile.id||'Conta Discord'),serverName:'',channelName:''}));setDiscordSuccessMsg('Identidade Discord validada por OAuth2. Bot e permissões de servidor exigem autorização própria.'); }
+    catch(error){setIsDiscordConnected(false);setDiscordSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
+    finally{setIsDiscordAuthenticating(false);}
   };
 
-  const handleDisconnectDiscord = () => {
-    setIsDiscordConnected(false);
-    try {
-      localStorage.setItem('central_hub_discord_auth', 'false');
-    } catch {}
-    setDiscordSuccessMsg('Integração Discord desconectada.');
-    setTimeout(() => setDiscordSuccessMsg(null), 3000);
+  const handleDisconnectDiscord = async () => {
+    try { await disconnectOAuth('discord');setIsDiscordConnected(false);setDiscordSuccessMsg('Conta Discord desconectada.'); }
+    catch(error){setDiscordSuccessMsg('Falha ao desconectar Discord: '+(error instanceof Error?error.message:String(error)));}
   };
 
-  const handleSendDiscordAlert = () => {
-    setIsSendingDiscordAlert(true);
-    setDiscordSuccessMsg(null);
-    setTimeout(() => {
-      setIsSendingDiscordAlert(false);
-      setDiscordSuccessMsg('🔔 Alerta de live enviado com sucesso para o canal ' + discordAccount.channelName + ' no Discord!');
-      setTimeout(() => setDiscordSuccessMsg(null), 4500);
-    }, 1000);
-  };
-
-  // Vimeo Live OAuth2 Handlers
   const handleConnectVimeoOAuth2 = () => {
     setIsVimeoAuthenticating(true);
     setVimeoSuccessMsg(null);
@@ -1448,27 +1405,16 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Google Meet Handlers (Google Workspace Live Streaming)
-  const handleConnectMeetOAuth2 = () => {
-    setIsMeetAuthenticating(true);
-    setMeetSuccessMsg(null);
-    setTimeout(() => {
-      setIsMeetAuthenticating(false);
-      setIsMeetConnected(true);
-      try {
-        localStorage.setItem('central_hub_meet_auth', 'true');
-      } catch {}
-      setMeetSuccessMsg('Conta Google Workspace vinculada! Transmissão do Meet autorizada via OAuth2.');
-      setTimeout(() => setMeetSuccessMsg(null), 4000);
-    }, 1200);
+  const handleConnectMeetOAuth2 = async () => {
+    setIsMeetAuthenticating(true);setMeetSuccessMsg(null);
+    try { const profile=await connectOAuth('google','meet');setIsMeetConnected(true);setMeetAccount(prev=>({...prev,workspaceAccount:String(profile.email||profile.name||''),streamKey:''}));setMeetSuccessMsg('Google OAuth2 validado para a conta. A autorização não garante que a organização tenha habilitado o recurso de transmissão ao vivo do Meet.'); }
+    catch(error){setIsMeetConnected(false);setMeetSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
+    finally{setIsMeetAuthenticating(false);}
   };
 
-  const handleDisconnectMeet = () => {
-    setIsMeetConnected(false);
-    try {
-      localStorage.setItem('central_hub_meet_auth', 'false');
-    } catch {}
-    setMeetSuccessMsg('Sessão Google Workspace desconectada.');
-    setTimeout(() => setMeetSuccessMsg(null), 3000);
+  const handleDisconnectMeet = async () => {
+    try { await disconnectOAuth('google');setIsMeetConnected(false);setMeetAccount(prev=>({...prev,streamKey:''}));setMeetSuccessMsg('Conta Google desconectada.'); }
+    catch(error){setMeetSuccessMsg('Falha ao desconectar Google: '+(error instanceof Error?error.message:String(error)));}
   };
 
   const handleApplyMeetToOBS = () => {
