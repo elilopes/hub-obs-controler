@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { 
   Sparkles, 
   Eye, 
@@ -131,29 +131,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
 
   // 4. INPUT OVERLAY STATE
   const [overlayDevice, setOverlayDevice] = useState<'keyboard_mouse' | 'gamepad'>('keyboard_mouse');
-  const [pressedKeys, setPressedKeys] = useState<Set<string>>(new Set(['W', 'Shift']));
-  const [mouseClicked, setMouseClicked] = useState<'left' | 'right' | 'middle' | null>('left');
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const k = e.key.toUpperCase();
-      setPressedKeys((prev) => new Set([...prev, k]));
-    };
-    const handleKeyUp = (e: KeyboardEvent) => {
-      const k = e.key.toUpperCase();
-      setPressedKeys((prev) => {
-        const next = new Set(prev);
-        next.delete(k);
-        return next;
-      });
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-    };
-  }, []);
+  const pressedKeys = new Set<string>();
+  const mouseClicked: 'left' | 'right' | 'middle' | null = null;
 
   // 5. STROKE GLOW SHADOW STATE
   const [strokeColor, setStrokeColor] = useState<string>('#3b82f6');
@@ -174,7 +153,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const [captionsActive, setCaptionsActive] = useState<boolean>(false);
   const [captionStyle, setCaptionStyle] = useState<'classic_cc' | 'karaoke_gamer' | 'minimalist' | 'cyberpunk'>('karaoke_gamer');
   const [liveCaptionText, setLiveCaptionText] = useState<string>(
-    'Bem-vindos à transmissão ao vivo! Configuração de áudio e vídeo em alta definição pronta.'
+    ''
   );
   const speechRecognitionRef = useRef<any>(null);
 
@@ -750,7 +729,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 </p>
                 <div className="flex items-center gap-2 pt-1">
                   <button
-                    onClick={() => setMouseClicked('left')}
+                    onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com captura global do mouse' }, 'Mouse Overlay aplicado no OBS.')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                       mouseClicked === 'left' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
@@ -758,7 +737,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     Botão Esquerdo
                   </button>
                   <button
-                    onClick={() => setMouseClicked('right')}
+                    onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com captura global do mouse' }, 'Mouse Overlay aplicado no OBS.')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                       mouseClicked === 'right' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
