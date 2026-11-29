@@ -511,7 +511,7 @@ export default function App() {
       const outputs=await obsService.getMultiRtmpOutputStatuses();
       setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
       setStatusMessage({text:'Destino '+created.name+' criado e configuração de servidor/chave confirmada pelo plugin Multi-RTMP.',color:'#16a34a'});
-    } catch(err){setStatusMessage({text:'Falha ao adicionar destino Multi-RTMP: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
+    } catch(err){setStatusMessage({text:'Falha ao adicionar destino Multi-RTMP: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});throw err;}
   };
 
   const handleDeleteDestination = async (id: string) => {
