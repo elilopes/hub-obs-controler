@@ -53,6 +53,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
   activeStreamKey = 'cgwr-kmv8-11fh-aaws-a51r',
   streamKeyLabel = 'YouTube Live Principal',
   onExecuteCrossCopy,
+  pluginStatus = { multiRtmp: 'unknown', aitum: 'unknown' },
 }) => {
   const [name, setName] = useState('');
   const [server, setServer] = useState('');
@@ -181,10 +182,9 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
     setKey('');
   };
 
-  const handleSyncAitum = () => {
+  const handleSyncAitum = async () => {
     setIsSyncing(true);
-    onSyncAitumCanvas();
-    setTimeout(() => setIsSyncing(false), 1500);
+    try { await onSyncAitumCanvas(); } finally { setIsSyncing(false); }
   };
 
   const activeCount = destinations.filter((d) => d.status === 'streaming').length;
