@@ -11,14 +11,15 @@ export class EventAutomationService {
   start(){
     this.stop();
     this.unsubscribe=obsService.subscribeAutomationEvents(event=>{
-      for(const listener of this.listeners)listener(event);
       const ruleEvent=event.type==='stream.started'?'stream_start':event.type==='stream.stopped'?'stream_stop':event.type==='media.ended'?'media_ended':event.type==='scene.changed'?'scene_changed':null;
       if(!ruleEvent)return;
+      const normalized:StudioEvent={type:ruleEvent,at:event.at,payload:event.payload};
+      for(const listener of this.listeners)listener(normalized);
       for(const rule of this.rules.filter(item=>item.enabled&&item.condition===ruleEvent)){
         window.setTimeout(async()=>{
           try{
             if(!obsService.getIsConnected())return;
-            if(rule.targetScene){await obsService.setScene(rule.targetScene);const actual=await obsService.getCurrentScene();if(actual!==rule.targetScene)throw new Error('Cena de automação não confirmada.');}
+            if(rule.targetScene){const before=await obsService.getCurrentScene();if(before===rule.targetScene)return;await obsService.setScene(rule.targetScene);const actual=await obsService.getCurrentScene();if(actual!==rule.targetScene)throw new Error('Cena de automação não confirmada.');}
           }catch(error){console.error('Automação por evento real falhou:',error);}
         },Math.max(0,rule.delayMs));
       }
