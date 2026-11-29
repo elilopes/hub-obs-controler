@@ -94,7 +94,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   ]);
 
   // Estados de Streamer.bot
-  const [streamerBotActions] = useState<StreamerBotAction[]>([]);
+  const [streamerBotActions, setStreamerBotActions] = useState<StreamerBotAction[]>([]);
   const [customActionInput, setCustomActionInput] = useState<string>('');
 
   // Subscrição aos eventos do serviço
@@ -122,15 +122,21 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
   // Ações de Conexão
   const handleConnect = async () => {
-    const res = await multiSoftwareService.connectSoftware(
-      selectedSoftware,
-      currentConfig.host,
-      currentConfig.port,
-      currentConfig.passwordOrToken,
-      currentConfig.isSimulated
-    );
+    const res = await multiSoftwareService.connectSoftware(selectedSoftware,currentConfig.host,currentConfig.port,currentConfig.passwordOrToken,false);
     setStatusNotification(res.message);
-    setTimeout(() => setStatusNotification(null), 3500);
+    if (res.success && selectedSoftware === 'vmix') {
+      try { const state=await multiSoftwareService.getVMixState(); setVmixInputs(state.inputs); setVmixPreviewInput(state.preview); setVmixProgramInput(state.program); }
+      catch(error){setStatusNotification(`Conectado, mas falhou a leitura do estado do vMix: ${error instanceof Error?error.message:String(error)}`);}
+    }
+    if (res.success && selectedSoftware === 'streamlabs') {
+      try { const scenes=await multiSoftwareService.getStreamlabsScenes(); setSlobsScenes(scenes); setSlobsActiveScene(scenes.find(s=>s.active)?.id||''); }
+      catch(error){setStatusNotification(`Conectado, mas falhou a leitura das cenas Streamlabs: ${error instanceof Error?error.message:String(error)}`);}
+    }
+    if (res.success && selectedSoftware === 'streamerbot') {
+      try { setStreamerBotActions(await multiSoftwareService.getStreamerBotActions()); }
+      catch(error){setStatusNotification(`Conectado, mas falhou a leitura das ações Streamer.bot: ${error instanceof Error?error.message:String(error)}`);}
+    }
+    setTimeout(() => setStatusNotification(null), 5000);
   };
 
   const handleDisconnect = () => {
