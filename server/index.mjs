@@ -61,6 +61,19 @@ const providers = {
 };
 
 function scriptJson(value) { return JSON.stringify(value).replace(/</g, '\\u003c'); }
+async function fetchWithTimeout(url,options={},timeoutMs=12000){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{return await fetch(url,{...options,signal:controller.signal});}
+  catch(error){
+    if(error?.name==='AbortError')throw new Error('O provedor demorou mais de '+timeoutMs+'ms para responder.');
+    throw new Error('Falha de rede ao contatar o provedor: '+(error instanceof Error?error.message:String(error)));
+  }finally{clearTimeout(timer);}
+}
+async function responseJson(response,label){
+  try{return await response.json();}
+  catch{throw new Error(label+' retornou uma resposta vazia ou JSON inválido (HTTP '+response.status+').');}
+}
 function encryptionKey() {
   const raw=process.env.OAUTH_TOKEN_ENCRYPTION_KEY||'';
   if(!/^[a-f0-9]{64}$/i.test(raw)) throw new Error('Defina OAUTH_TOKEN_ENCRYPTION_KEY com 64 caracteres hexadecimais (32 bytes).');
@@ -158,9 +171,12 @@ function pkceChallenge(verifier) {
 async function profileFor(provider, config, token) {
   const headers = { authorization: 'Bearer '+token.access_token };
   if (provider === 'twitch') headers['Client-Id'] = config.clientId;
-  const response = await fetch(config.profile,{headers});
-  if (!response.ok) throw new Error('O provedor OAuth recusou a validação do perfil: HTTP '+response.status);
-  const data = await response.json();
+  const response = await fetchWithTimeout(config.profile,{headers},10000);
+  if (!response.ok) {
+    if(response.status===401||response.status===403)return null;
+    throw new Error('Não foi possível validar o perfil no provedor OAuth (HTTP '+response.status+').');
+  }
+  const data = await responseJson(response,'O endpoint de perfil do provedor');
   if (provider === 'twitch') return data.data?.[0] || null;
   return data;
 }
@@ -205,24 +221,27 @@ async function revokeProviderToken(provider,config,accessToken) {
     headers.authorization='Basic '+Buffer.from(config.clientId+':'+config.clientSecret).toString('base64');
     body.set('token_type_hint','access_token');
   }
-  const response=await fetch(endpoint,{method:'POST',headers,body});
+  const response=await fetchWithTimeout(endpoint,{method:'POST',headers,body},10000);
   if(!response.ok) throw new Error('O provedor não confirmou a revogação do token (HTTP '+response.status+').');
   return true;
 }
 
 async function refreshTokenIfNeeded(provider, config, entry) {
-  if (entry.expiresAt > Date.now() + 60000) return entry;
+  if (Number(entry.expiresAt)>Date.now()+60000) return entry;
   if (!entry.refreshToken) return null;
   const form=new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,grant_type:'refresh_token',refresh_token:entry.refreshToken});
-  const response=await fetch(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});
-  const data=await response.json();
-  if(!response.ok||!data.access_token) return null;
+  const response=await fetchWithTimeout(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form},12000);
+  const data=await responseJson(response,'O endpoint de renovação OAuth');
+  if(!response.ok||!data.access_token){
+    if(data.error==='invalid_grant'||data.error==='invalid_token'||response.status===401||response.status===403)return null;
+    throw new Error(data.error_description||data.message||'O provedor não conseguiu renovar o token (HTTP '+response.status+').');
+  }
   const refreshedScopes=grantedScopeList(data.scope||entry.scope);
   const missing=requiredScopes(provider,entry.purpose).filter(scope=>!hasGrantedScope(refreshedScopes,scope));
-  if(missing.length) return null;
-  const refreshed={...entry,accessToken:data.access_token,refreshToken:data.refresh_token||entry.refreshToken,expiresAt:Date.now()+Number(data.expires_in||3600)*1000,scope:refreshedScopes.join(' ')};
-  try { refreshed.profile=await profileFor(provider,config,{access_token:refreshed.accessToken}); }
-  catch { return null; }
+  if(missing.length)return null;
+  const refreshed={...entry,accessToken:data.access_token,refreshToken:data.refresh_token||entry.refreshToken,expiresAt:Date.now()+Math.max(60,Number(data.expires_in)||3600)*1000,scope:refreshedScopes.join(' ')};
+  refreshed.profile=await profileFor(provider,config,{access_token:refreshed.accessToken});
+  if(!refreshed.profile)return null;
   return refreshed;
 }
 
@@ -305,22 +324,22 @@ async function handleOAuth(req,res,url) {
       if(provider==='google') auth.searchParams.set('prompt','consent');
       if(provider==='discord') auth.searchParams.set('integration_type','0');
       res.writeHead(302,{location:auth.toString(),'cache-control':'no-store'});res.end();return true;
-    } catch(error) { const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : ''; res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+scriptJson(provider)+',error:'+scriptJson(error.message)+'},'+scriptJson(origin)+');window.close();</script>');return true; }
+    } catch(error) { const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : (req.headers.origin||''); res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+scriptJson(provider)+',error:'+scriptJson(error.message)+'},'+scriptJson(origin)+');window.close();</script>');return true; }
   }
   if (action==='callback') {
     const state=url.searchParams.get('state')||'';
     const pending=pendingStates.get(state);
     pendingStates.delete(state);
     const sid=cookieValue(req,'hub_session');
-    const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : '';
+    const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : (req.headers.origin||'');
     const fail=(message)=>{res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><title>OAuth falhou</title><p>Autenticação não concluída: '+String(message).replace(/[<>]/g,'')+'</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+scriptJson(provider)+',error:'+scriptJson(String(message))+'},'+scriptJson(origin)+');window.close();</script>');};
     if(!pending||pending.provider!==provider||!safeEqual(pending.sid,sid)||Date.now()-pending.createdAt>10*60*1000){await audit('callback_rejected',provider,'',{reason:'invalid_state_or_session'});return fail('State OAuth inválido, expirado ou sessão divergente.');}
     if(url.searchParams.has('error')){await audit('authorization_denied',provider,pending.purpose,{reason:url.searchParams.get('error')==='access_denied'?'access_denied':'provider_error'});return fail(url.searchParams.get('error_description')||url.searchParams.get('error'));}
     try {
       const config=providerConfig(provider);
       const form=new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,grant_type:'authorization_code',code:url.searchParams.get('code')||'',redirect_uri:pending.redirectUri,code_verifier:pending.verifier});
-      const tokenResponse=await fetch(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});
-      const token=await tokenResponse.json();
+      const tokenResponse=await fetchWithTimeout(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form},12000);
+      const token=await responseJson(tokenResponse,'O endpoint de tokens OAuth');
       if(!tokenResponse.ok||!token.access_token) throw new Error(token.error_description||token.message||'Falha na troca do authorization code.');
       const granted=grantedScopeList(token.scope);const required=requiredScopes(provider,pending.purpose);const missing=required.filter(scope=>!hasGrantedScope(granted,scope));
       if(missing.length) throw new Error('O provedor não concedeu todos os escopos exigidos: '+missing.join(', '));
@@ -343,8 +362,19 @@ async function handleOAuth(req,res,url) {
   if(action==='status'&&req.method==='GET') {
     let entry=session?.tokens.get(tokenKey);
     if(!entry) return json(res,200,{connected:false,provider,purpose});
-    try { const oldExpiry=entry.expiresAt; entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry); if(entry&&entry.expiresAt!==oldExpiry) { session.tokens.set(tokenKey,entry); await persistSessions(); } } catch { entry=null; }
-    if(!entry) { session?.tokens.delete(tokenKey); if(session) await persistSessions(); return json(res,200,{connected:false,provider,purpose}); }
+    try {
+      const oldExpiry=entry.expiresAt;
+      entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry);
+      if(entry&&entry.expiresAt!==oldExpiry){session.tokens.set(tokenKey,entry);await persistSessions();}
+    } catch(error) {
+      console.error('OAuth status refresh failed for '+provider+':',error instanceof Error?error.message:String(error));
+      return json(res,503,{connected:true,provider,purpose,profile:entry.profile,expiresAt:entry.expiresAt,scope:entry.scope,stale:true,warning:'Não foi possível validar/renovar o token agora. A conexão foi preservada; tente novamente quando o provedor estiver disponível.'});
+    }
+    if(!entry) {
+      session?.tokens.delete(tokenKey);
+      if(session)await persistSessions();
+      return json(res,200,{connected:false,provider,purpose,reason:'reauth_required',warning:'O provedor recusou o token ou os escopos necessários. Reconecte a conta para renovar a autorização.'});
+    }
     return json(res,200,{connected:true,provider,profile:entry.profile,expiresAt:entry.expiresAt,scope:entry.scope,purpose:entry.purpose});
   }
   if(action==='disconnect'&&req.method==='POST') {
@@ -373,7 +403,7 @@ const server=http.createServer(async(req,res)=>{
     const sid=cookieValue(req,'hub_session');const session=getSession(sid);
     if(!isAuditAdmin(session))return json(res,403,{error:'Acesso restrito: configure OAUTH_AUDIT_ADMIN_EMAILS e conecte uma conta administradora.'});
     const requested=Number(url.searchParams.get('limit')||100);const limit=Number.isFinite(requested)&&Number.isInteger(requested)?Math.max(1,Math.min(500,requested)):100;
-    try{return json(res,200,{entries:await readAudit(limit)});}catch(error){return json(res,500,{error:'Falha ao consultar auditoria.'});}
+    try{return json(res,200,{entries:await readAudit(limit)});}catch(error){console.error('OAuth audit read failed:',error instanceof Error?error.message:String(error));return json(res,503,{error:'O arquivo de auditoria está temporariamente indisponível. Verifique o armazenamento persistente e tente novamente.'});}
   }
   if(url.pathname.startsWith('/api/ptz/')) { try { if(await handlePTZ(req,res,url)) return; } catch(error) { json(res,500,{confirmed:false,error:error.message});return; } }
   if(url.pathname.startsWith('/api/oauth/')) {
@@ -390,7 +420,11 @@ const server=http.createServer(async(req,res)=>{
     const data=await readFile(file);
     const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.json':'application/json'};
     res.writeHead(200,{'content-type':types[extname(file)]||'application/octet-stream','x-content-type-options':'nosniff'});res.end(data);
-  } catch { res.writeHead(404);res.end('Not found'); }
+  } catch(error) {
+    console.error('Static asset request failed:',error instanceof Error?error.message:String(error));
+    if(!res.headersSent){res.writeHead(404,{'content-type':'text/plain; charset=utf-8','cache-control':'no-store'});res.end('Recurso não encontrado. Recarregue a aplicação ou verifique o deploy.');}
+    else if(!res.writableEnded)res.end();
+  }
 });
 await loadSessions();
 const cleanupTimer=setInterval(()=>{
@@ -400,4 +434,6 @@ const cleanupTimer=setInterval(()=>{
   if(changed) void persistSessions().catch(error=>console.error('OAuth session cleanup failed:',error.message));
 },60*1000);
 cleanupTimer.unref();
+server.on('clientError',(error,socket)=>{console.warn('HTTP client connection error:',error.message);if(socket.writable)socket.end('HTTP/1.1 400 Bad Request\\r\\nConnection: close\\r\\n\\r\\n');});
+server.on('error',error=>{console.error('Hub HTTP server failed:',error);});
 server.listen(PORT,'0.0.0.0',()=>console.log('Hub server listening on '+PORT));
