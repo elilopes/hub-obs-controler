@@ -247,7 +247,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
     const sourceName = selectedFilterSource || sourceNames[0];
     if (!sourceName) { triggerToast('Selecione uma fonte de vídeo da cena ativa para Transformação 3D.'); return false; }
     const settings = { 'Camera.Mode': 2, 'Camera.FieldOfView': 35 + (1200 - perspectiveValue) / 800 * 85, 'Position.X': 0, 'Position.Y': 0, 'Position.Z': depth, 'Rotation.X': x, 'Rotation.Y': y, 'Rotation.Z': z, 'Rotation.Order': 4, 'Scale.X': 100, 'Scale.Y': 100, 'Shear.X': 0, 'Shear.Y': 0, 'Mipmapping': true };
-    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub 3D Transform', filterKind: 'obs-stream-effects-filter-transform', settings, enabled } }, enabled ? 'Filtro 3D Transform do StreamFX aplicado e confirmado em ' + sourceName + '.' : 'Filtro 3D Transform desativado e confirmado em ' + sourceName + '.');
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub 3D Transform', filterKind: 'streamfx-filter-transform', settings, enabled } }, enabled ? 'Filtro 3D Transform do StreamFX aplicado e confirmado em ' + sourceName + '.' : 'Filtro 3D Transform desativado e confirmado em ' + sourceName + '.');
   };
 
   const toolTabs = [
@@ -1282,7 +1282,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
 
           <div className="lg:col-span-6">
             <button type="button" onClick={() => { const enabled = !transform3DEnabled; void applyTransform3D(enabled).then(ok => { if (ok) setTransform3DEnabled(enabled); }); }} className="w-full rounded-lg bg-cyan-700 text-white p-2 text-xs font-bold mb-3">{transform3DEnabled ? 'Desativar Transformação 3D no OBS' : 'Aplicar Transformação 3D no OBS'}</button>
-            <p className="text-[10px] text-slate-500 mb-2">Usa o filtro StreamFX `obs-stream-effects-filter-transform`. Requer StreamFX instalado e carregado no OBS.</p>
+            <p className="text-[10px] text-slate-500 mb-2">Usa o filtro StreamFX `streamfx-filter-transform`. Requer StreamFX instalado e carregado no OBS.</p>
             <div 
               className="relative aspect-video bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center p-6"
               style={{ perspective: `${perspective}px` }}
