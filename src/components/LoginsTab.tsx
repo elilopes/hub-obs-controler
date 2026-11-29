@@ -817,74 +817,74 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [apiCredentials, setApiCredentials] = useState<Record<string, { clientId: string; clientSecret: string; serverUrl: string; streamKey: string }>>(() => {
     const defaults = {
       facebook: {
-        clientId: '982104928172901',
-        clientSecret: 'fb_sec_8a92b4c10e9812df87123aa',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmps://live-api-s.facebook.com:443/rtmp/',
         streamKey: 'FB-902184-a810-bb92-cc11-3819',
       },
       instagram: {
-        clientId: '1784140291029384',
-        clientSecret: 'ig_sec_99120ab81c7201948ba',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmps://live-upload.instagram.com:443/rtmp/',
         streamKey: 'live_891234710293_mX9aB8c7D6e5F4g3H2',
       },
       vimeo: {
-        clientId: 'vim_app_99102837',
-        clientSecret: 'vim_sec_c78912048ab12e9841',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://rtmp-global.cloud.vimeo.com/live',
         streamKey: 'vimeo_live_key_77192a883e49',
       },
       discord: {
-        clientId: '1192837461928301928',
-        clientSecret: 'disc_sec_qW8912Ja891LmnOpQr192',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'https://discord.com/api/webhooks/12938471029/live_token_sec_99',
         streamKey: 'bot_token_MTI5Mzg0NzEwMjk0OTAyNzg3',
       },
       meet: {
-        clientId: '8910283746-hublive.apps.googleusercontent.com',
-        clientSecret: 'GOCSPX-89102ab81c7201948ba',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
         streamKey: 'meet_yt_live_sync_88291a',
       },
       zoom: {
-        clientId: 'ZM_OAUTH_CLIENT_991823a8',
-        clientSecret: 'zm_sec_89102ab81c7201948ba',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live-stream.zoom.us/live/',
         streamKey: 'zoom_live_key_991823a8b',
       },
       youtube: {
-        clientId: '77291038472-ytlive.apps.googleusercontent.com',
-        clientSecret: 'GOCSPX-yt_sec_109283741123',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
         streamKey: 'cgwr-kmv8-11fh-aaws-a51r',
       },
       twitch: {
-        clientId: 'tw_client_88319203_xYzK9',
-        clientSecret: 'tw_sec_99182aaLMNOP192',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live.twitch.tv/app',
         streamKey: 'live_88319203_xYzK9182aaLMNOP192',
       },
       tiktok: {
-        clientId: 'aw77192a883e49tt',
-        clientSecret: 'tt_sec_89123_a9b8c7d6e5',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live-push.tiktok.com/live/',
         streamKey: 'live_tt_89123_a9b8c7d6e5f4g3',
       },
       restream: {
-        clientId: 're_client_7729103_a910',
-        clientSecret: 're_sec_bfbc91023a9',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live.restream.io/live',
         streamKey: 're_7729103_a910bfbc91023a9',
       },
       teams: {
-        clientId: '89102837-1234-4567-89ab-cdef01234567',
-        clientSecret: 'ms_sec_teams_991823a8b',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://in.teams.microsoft.com/live/',
         streamKey: 'teams_rtmp_in_key_44912aa98c',
       },
       wpstream: {
-        clientId: '104',
-        clientSecret: 'wp_sec_app_key_88192a',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live.wpstream.net/show',
         streamKey: 'wp_104_live_key_582',
       }
@@ -1082,6 +1082,15 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onKeySelected(newProfile.streamKey, `${newProfile.name} (${newProfile.platform.toUpperCase()})`);
     }
   };
+
+  useEffect(() => {
+    void getOAuthStatus('google').then(status => {
+      setIsYouTubeConnected(status.connected);setIsMeetConnected(status.connected);
+      if(status.profile){const profile=status.profile;setYoutubeAccount(prev=>({...prev,channelTitle:String(profile.name||profile.email||''),email:String(profile.email||''),channelId:String(profile.sub||''),streamKey:''}));setMeetAccount(prev=>({...prev,workspaceAccount:String(profile.email||profile.name||''),streamKey:''}));}
+    }).catch(()=>{setIsYouTubeConnected(false);setIsMeetConnected(false);});
+    void getOAuthStatus('twitch').then(status=>{setIsTwitchConnected(status.connected);if(status.profile)setTwitchAccount(prev=>({...prev,username:String(status.profile?.login||''),displayName:String(status.profile?.display_name||''),streamKey:''}));}).catch(()=>setIsTwitchConnected(false));
+    void getOAuthStatus('discord').then(status=>{setIsDiscordConnected(status.connected);if(status.profile)setDiscordAccount(prev=>({...prev,botName:String(status.profile?.username||status.profile?.global_name||'Conta Discord')}));}).catch(()=>setIsDiscordConnected(false));
+  }, []);
 
   // YouTube OAuth2 & Live Streaming API Connection
   const handleConnectYouTubeOAuth2 = async () => {
