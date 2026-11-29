@@ -36,8 +36,8 @@ The code validates protocol handshakes and command responses. End-to-end verific
 
 The Hub probes the actual vendor APIs after the OBS WebSocket connection:
 
-- Aitum Vertical: vendor `aitum-vertical-canvas`, probe `version`, then `status` with width 1080 and height 1920. The Hub synchronizes the OBS program scene through the documented `switch_scene` request, then reads `current_scene` for the 1080x1920 canvas and checks `status`. It reports success only when the returned scene name matches the OBS program scene.
-- Multi-RTMP: vendor `sorayuki.multi_rtmp`, probe `list_targets`. This requires a Multi-RTMP build that includes the WebSocket vendor API. The original upstream plugin without that extension will be reported as unavailable.
+- Aitum Vertical: vendor `aitum-vertical-canvas`, probe `version`, then `status` with width 1080 and height 1920. The Hub synchronizes the OBS program scene through the documented `switch_scene` request, then reads `current_scene` for the 1080x1920 canvas and checks `status`. It reports success only when the returned scene name matches the OBS program scene. These request names and fields are implemented in the [Aitum Vertical Canvas source](https://github.com/Aitum/obs-vertical-canvas/blob/main/vertical-canvas.cpp).
+- Multi-RTMP: vendor `sorayuki.multi_rtmp`, probe `list_targets`. This requires the WebSocket-enabled build of [SoraYuki OBS Multi-RTMP](https://github.com/davidcool/obs-multi-rtmp-websocket-support), which documents `start_all`, `stop_all`, and `list_targets`. The original upstream plugin without that extension will be reported as unavailable.
 
 Starting/stopping all Multi-RTMP outputs is not considered successful until a fresh `list_targets` response reports every configured enabled target in the expected state. If the plugin response omits targets or state fields, the UI preserves the previous confirmed status and reports an error.
 
