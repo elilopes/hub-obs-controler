@@ -289,7 +289,18 @@ export class OBSWebSocketService {
   }
   public async createBrowserSource(sceneName:string,sourceName:string,url:string,width=1920,height=1080):Promise<void>{
     if(!/^https:\/\//i.test(url))throw new Error('A URL da fonte Browser precisa usar HTTPS.');
-    await this.requireConnection().call('CreateInput',{sceneName,inputName:sourceName,inputKind:'browser_source',inputSettings:{url,width,height,shutdown:true},sceneItemEnabled:true});
+    const client=this.requireConnection();
+    const list=await client.call('GetInputList');
+    const exists=Array.isArray(list.inputs)&&list.inputs.some((input:any)=>input.inputName===sourceName);
+    if(exists){
+      const current=await client.call('GetInputSettings',{inputName:sourceName});
+      if(current.inputKind!=='browser_source')throw new Error('Já existe uma fonte com esse nome, mas ela não é Browser Source.');
+      await client.call('SetInputSettings',{inputName:sourceName,inputSettings:{url,width,height,shutdown:true},overlay:true});
+      const sceneItems=await client.call('GetSceneItemList',{sceneName});
+      if(!sceneItems.sceneItems.some((item:any)=>item.sourceName===sourceName))await client.call('CreateSceneItem',{sceneName,sourceName,sceneItemEnabled:true});
+    }else{
+      await client.call('CreateInput',{sceneName,inputName:sourceName,inputKind:'browser_source',inputSettings:{url,width,height,shutdown:true},sceneItemEnabled:true});
+    }
   }
   public async setInputMute(inputName: string, inputMuted: boolean): Promise<boolean> {
     await this.requireConnection().call('SetInputMute', { inputName, inputMuted });
