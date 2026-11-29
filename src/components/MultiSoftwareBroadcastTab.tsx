@@ -53,7 +53,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   // Estados de Simulação e Controle Interativo do vMix
   const [vmixPreviewInput, setVmixPreviewInput] = useState<number>(0);
   const [vmixProgramInput, setVmixProgramInput] = useState<number>(0);
-  const [vmixOverlays, setVmixOverlays] = useState<Record<number, boolean>>({ 1: false, 2: false, 3: false, 4: false });
+  const [vmixOverlays, setVmixOverlays] = useState<Record<number, boolean>>({});
   const [vmixIsStreaming, setVmixIsStreaming] = useState<boolean>(false);
   const [vmixIsRecording, setVmixIsRecording] = useState<boolean>(false);
   const [vmixFadeToBlack, setVmixFadeToBlack] = useState<boolean>(false);
@@ -77,21 +77,14 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
   // Estados de PRISM Live Studio
   const [prismMode, setPrismMode] = useState<'horizontal' | 'vertical'>('horizontal');
-  const [prismActiveScene, setPrismActiveScene] = useState<string>('prism-scene-1');
+  const [prismActiveScene, setPrismActiveScene] = useState<string>('');
   const [prismBeautyFilter, setPrismBeautyFilter] = useState<boolean>(true);
   const [prismStickers, setPrismStickers] = useState<boolean>(false);
   const [prismIsStreaming, setPrismIsStreaming] = useState<boolean>(false);
 
   // Estados de Wirecast
   const [wirecastAutoLive, setWirecastAutoLive] = useState<boolean>(false);
-  const [wirecastLayers, setWirecastLayers] = useState<WirecastLayerShot[]>([
-    { layer: 1, layerName: 'Camada 1: Câmera Principal & Host', shotId: 'shot-1', shotName: 'Câmera 1 (Studio Host)', isActive: true },
-    { layer: 1, layerName: 'Camada 1: Câmera Principal & Host', shotId: 'shot-2', shotName: 'Câmera 2 (Wide Angle)', isActive: false },
-    { layer: 2, layerName: 'Camada 2: PIP & Apresentador Convidado', shotId: 'shot-3', shotName: 'Convidado PIP Croma Key', isActive: false },
-    { layer: 3, layerName: 'Camada 3: Títulos, GC & Letreiros', shotId: 'shot-4', shotName: 'Tarja Notícias Lower Third', isActive: true },
-    { layer: 4, layerName: 'Camada 4: Mídia & Playlists', shotId: 'shot-5', shotName: 'Vídeo Institucional VT', isActive: false },
-    { layer: 5, layerName: 'Camada 5: Fundo & Cenário Virtual 3D', shotId: 'shot-6', shotName: 'Estúdio Virtual LED Wall', isActive: true },
-  ]);
+  const [wirecastLayers, setWirecastLayers] = useState<WirecastLayerShot[]>([]);
 
   // Estados de Streamer.bot
   const [streamerBotActions, setStreamerBotActions] = useState<StreamerBotAction[]>([]);
@@ -241,8 +234,8 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
             {
               id: 'wirecast' as BroadcastSoftwareId,
               name: 'Wirecast',
-              port: 'Porta 8080',
-              protocol: 'REST / Shots',
+              port: 'API local não confirmada',
+              protocol: 'API não confirmada',
               icon: <Layers className="w-4 h-4 text-purple-400" />,
               activeColor: 'from-purple-600 to-indigo-700 text-white border-purple-400 shadow-md shadow-purple-900/40',
             },
@@ -1101,7 +1094,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               </div>
 
               <span className="text-[11px] px-2.5 py-1 rounded-full font-bold bg-cyan-50 text-cyan-800 border border-cyan-200">
-                JSON-RPC v2.0 Ready
+                WebSocket API ativa após autenticação
               </span>
             </div>
 
