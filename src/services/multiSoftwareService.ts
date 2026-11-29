@@ -132,10 +132,10 @@ export class MultiSoftwareService {
     const activeId=String(activeResponse.result?.id||'');
     const scenes=Array.isArray(response.result)?response.result:[];
     return Promise.all(scenes.map(async(scene:any)=>{
-      const resourceId=String(scene.resourceId||('Scene["'+scene.id+'"]'));
+      const resourceId=String(scene.resourceId||'');if(!resourceId)throw new Error('Streamlabs retornou uma cena sem resourceId; leitura de fontes cancelada.');
       const itemResponse=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getItems',params:{resource:resourceId,args:[]},id:'sl-items-'+scene.id+'-'+Date.now()});
       const items=Array.isArray(itemResponse.result)?itemResponse.result:[];
-      return {id:String(scene.id),name:String(scene.name),active:String(scene.id)===activeId,resourceId,sources:items.map((item:any)=>({id:String(item.sceneItemId??item.sourceId),resourceId:String(item.resourceId||''),name:String(item.name||item.sourceName||item.sourceId||'Fonte sem nome'),visible:Boolean(item.visible)}))};
+      return {id:String(scene.id),name:String(scene.name),active:String(scene.id)===activeId,resourceId,sources:items.map((item:any)=>{if(!item.resourceId||item.visible===undefined)throw new Error('Streamlabs retornou item de cena sem resourceId/visibilidade verificável.');return {id:String(item.sceneItemId??item.sourceId),resourceId:String(item.resourceId),name:String(item.name||item.sourceName||item.sourceId||'Fonte sem nome'),visible:Boolean(item.visible)};})};
     }));
   }
   public async getStreamlabsStreamingStatus(): Promise<boolean> {
