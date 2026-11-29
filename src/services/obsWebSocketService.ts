@@ -14,6 +14,8 @@ export class OBSWebSocketService {
   public onStatsUpdate?: (stats: Partial<StreamStats>) => void;
   public onVolumeChange?: (volumePercent: number) => void;
   public onInputVolumeMeters?: (levels:Array<{inputName:string;peakDb:number}>)=>void;
+  private inputMeterListeners=new Set<(levels:Array<{inputName:string;peakDb:number}>)=>void>();
+  public subscribeInputVolumeMeters(listener:(levels:Array<{inputName:string;peakDb:number}>)=>void){this.inputMeterListeners.add(listener);return()=>this.inputMeterListeners.delete(listener);}
   private automationListeners=new Set<(event:{type:string;at:number;payload:Record<string,unknown>})=>void>();
   public subscribeAutomationEvents(listener:(event:{type:string;at:number;payload:Record<string,unknown>})=>void){this.automationListeners.add(listener);return()=>this.automationListeners.delete(listener);}
   private emitAutomation(type:string,payload:Record<string,unknown>){for(const listener of this.automationListeners)listener({type,at:Date.now(),payload});}
@@ -32,7 +34,7 @@ export class OBSWebSocketService {
     this.obs.on('MediaInputPlaybackEnded',(data:any)=>this.emitAutomation('media.ended',{inputName:data.inputName}));
     this.obs.on('InputVolumeMeters',(data:any)=>{
       const levels=Array.isArray(data.inputs)?data.inputs.map((input:any)=>{const peaks:number[]=[];const collect=(node:any):void=>{if(!Array.isArray(node))return;if(node.length>=2&&node.every((v:any)=>typeof v==='number')){peaks.push(node[1]);return;}node.forEach(collect);};collect(input.inputLevels);const peak=peaks.length?Math.max(...peaks):0;return {inputName:String(input.inputName||''),peakDb:peak>0?20*Math.log10(peak):-100};}).filter((x:any)=>x.inputName):[];
-      if(levels.length)this.onInputVolumeMeters?.(levels);
+      if(levels.length){this.onInputVolumeMeters?.(levels);for(const listener of this.inputMeterListeners)listener(levels);}
     });
     this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => { this.onStreamStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'stream.started':'stream.stopped',{}); });
     this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => this.onRecordStateChange?.(data.outputActive));
