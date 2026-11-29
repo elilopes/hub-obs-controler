@@ -26,11 +26,17 @@ export class MultiSoftwareService {
     if (window.QWebChannel) return;
     await new Promise<void>((resolve,reject)=>{
       const existing=document.querySelector('script[data-meld-qwebchannel]') as HTMLScriptElement|null;
-      if(existing){existing.addEventListener('load',()=>resolve(),{once:true});existing.addEventListener('error',()=>reject(new Error('Não foi possível carregar o cliente oficial Qt QWebChannel.')),{once:true});return;}
-      const script=document.createElement('script');script.src='https://packages.streamwithmeld.com/qt6.8/qwebchannel.min.js';script.async=true;script.dataset.meldQwebchannel='true';
-      script.onload=()=>resolve();script.onerror=()=>reject(new Error('Não foi possível carregar o cliente oficial Qt QWebChannel.'));document.head.appendChild(script);
+      const script=existing||document.createElement('script');
+      let settled=false;
+      const finish=(error?:Error)=>{if(settled)return;settled=true;window.clearTimeout(timer);script.removeEventListener('load',onLoad);script.removeEventListener('error',onError);error?reject(error):resolve();};
+      const onLoad=()=>finish();
+      const onError=()=>finish(new Error('Não foi possível carregar o cliente oficial Qt QWebChannel. Verifique a conexão com a internet ou a política de rede.'));
+      const timer=window.setTimeout(()=>finish(new Error('Tempo esgotado carregando o cliente Qt QWebChannel do Meld Studio.')),10000);
+      script.addEventListener('load',onLoad,{once:true});script.addEventListener('error',onError,{once:true});
+      if(!existing){script.src='https://packages.streamwithmeld.com/qt6.8/qwebchannel.min.js';script.async=true;script.dataset.meldQwebchannel='true';document.head.appendChild(script);}
+      else if(window.QWebChannel)finish();
     });
-    if(!window.QWebChannel) throw new Error('Cliente Qt QWebChannel não foi inicializado.');
+    if(!window.QWebChannel) throw new Error('Cliente Qt QWebChannel não foi inicializado após o carregamento.');
   }
   private async connectMeld(host:string,port:number):Promise<void>{
     await this.ensureQWebChannel();
@@ -77,8 +83,14 @@ export class MultiSoftwareService {
   private async rpc(id:BroadcastSoftwareId,payload:any,timeoutMs=5000):Promise<any>{
     if(!this.configs[id].connected&&!this.configs[id].connecting)throw new Error(`${this.configs[id].name} não está conectado.`);const ws=this.sockets.get(id);if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error(`Canal WebSocket de ${id} não está aberto.`);
     const requestId=String(payload.id??payload.requestId??Date.now());payload.id=requestId;
-    const result=new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{this.pending.delete(requestId);reject(new Error(`Sem confirmação do ${this.configs[id].name} para a solicitação ${requestId}.`));},timeoutMs);this.pending.set(requestId,{software:id,resolve,reject,timer});});
-    ws.send(id==='streamlabs'?JSON.stringify([JSON.stringify(payload)]):JSON.stringify(payload));return result;
+    if(this.pending.has(requestId))throw new Error(`Já existe uma solicitação pendente com ID ${requestId} para ${this.configs[id].name}.`);
+    const result=new Promise((resolve,reject)=>{
+      const timer=window.setTimeout(()=>{this.pending.delete(requestId);reject(new Error(`Sem confirmação do ${this.configs[id].name} para a solicitação ${requestId}. A conexão pode estar ativa, mas o comando não foi confirmado.`));},timeoutMs);
+      this.pending.set(requestId,{software:id,resolve,reject,timer});
+    });
+    try{ws.send(id==='streamlabs'?JSON.stringify([JSON.stringify(payload)]):JSON.stringify(payload));}
+    catch(error){const pending=this.pending.get(requestId);if(pending){window.clearTimeout(pending.timer);this.pending.delete(requestId);pending.reject(error instanceof Error?error:new Error(String(error)));}}
+    return result;
   }
   public async connectSoftware(id:BroadcastSoftwareId,host:string,port:number,tokenOrPassword?:string,_simulated=false):Promise<{success:boolean;message:string}>{
     const c=this.configs[id];this.disconnectSoftware(id);this.update(id,{host,port,passwordOrToken:tokenOrPassword,connecting:true,connected:false,isSimulated:false,error:undefined,lastPingMs:undefined});
@@ -112,7 +124,7 @@ export class MultiSoftwareService {
       return{success:true,message:`Conexão real validada com ${c.name} (${ping} ms).`};
     }catch(error){const message=error instanceof Error?error.message:String(error);this.disconnectSoftware(id);this.update(id,{connected:false,connecting:false,isSimulated:false,error:message});return{success:false,message};}
   }
-  public disconnectSoftware(id:BroadcastSoftwareId){const ws=this.sockets.get(id);if(ws){ws.onclose=null;ws.close();this.sockets.delete(id);}const client=this.prismClients.get(id);if(client){void client.disconnect();this.prismClients.delete(id);}if(id==='meld'){this.meldApi=null;this.meldChannel=null;}this.update(id,{connected:false,connecting:false,isSimulated:false,lastPingMs:undefined});}
+  public disconnectSoftware(id:BroadcastSoftwareId){const ws=this.sockets.get(id);if(ws){ws.onclose=null;ws.close();this.sockets.delete(id);}const client=this.prismClients.get(id);if(client){void client.disconnect().catch(error=>reportHubError(error,id+' · desconexão','O cliente WebSocket não encerrou normalmente. Verifique o estado do programa remoto.'));this.prismClients.delete(id);}if(id==='meld'){this.meldApi=null;this.meldChannel=null;}this.update(id,{connected:false,connecting:false,isSimulated:false,lastPingMs:undefined});}
   private log(id:BroadcastSoftwareId,action:string,details:string){this.notify('actionExecuted',{software:id,action,details,timestamp:new Date().toLocaleTimeString()});}
   public async getVMixState(): Promise<{inputs:VMixInputItem[];preview:number;program:number;isStreaming:boolean;isRecording:boolean;overlays:Record<number,boolean>}> {
     this.assertConnected('vmix');

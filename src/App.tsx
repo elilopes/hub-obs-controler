@@ -92,6 +92,7 @@ import { studioAdapterRegistry } from './services/communication/adapterRegistry'
 import { smartDuckingController } from './services/audio/smartDuckingController';
 import { eventAutomationService } from './services/automation/eventAutomationService';
 import { sendPTZCommand } from './services/ptz/ptzClient';
+import {reportHubError} from './services/errorReporting';
 import OAuthConnectionCenter from './components/OAuthConnectionCenter';
 
 export default function App() {
@@ -275,7 +276,7 @@ export default function App() {
             setStatusMessage({text:'Aitum detectado, mas a API/canvas não pôde ser validado: '+(aitumStateError instanceof Error?aitumStateError.message:String(aitumStateError)),color:'#d97706'});
           }
         }
-        try { const scene=await obsService.getCurrentScene();setSceneSources(await obsService.getSceneItems(scene)); } catch(sourceError){console.warn('Fontes OBS ainda não disponíveis:',sourceError);}
+        try { const scene=await obsService.getCurrentScene();setSceneSources(await obsService.getSceneItems(scene)); } catch(sourceError){reportHubError(sourceError,'OBS · fontes iniciais','OBS conectou, mas não foi possível carregar as fontes da cena inicial. Atualize a lista de fontes.');}
         if(multiRtmpDiscovery.status==='installed'){
           try {
             const outputs=await obsService.getMultiRtmpOutputStatuses();
@@ -285,8 +286,8 @@ export default function App() {
             setStatusMessage({text:'Plugin Multi-RTMP detectado, mas o inventário não pôde ser lido: '+(pluginError instanceof Error?pluginError.message:String(pluginError)),color:'#d97706'});
           }
         }
-        try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){console.warn('Mixer inicial não disponível:',error);}
-        try { const filters=await obsService.getSourceFilters('Mic/Aux');if(filters.length)setFiltersEnabled(filters.every(filter=>filter.filterEnabled)); } catch(error){console.warn('Filtros iniciais não disponíveis:',error);}
+        try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){reportHubError(error,'OBS · mixer inicial','OBS conectou, mas o estado inicial do microfone não pôde ser lido. O painel manterá o valor anterior até nova consulta.');}
+        try { const filters=await obsService.getSourceFilters('Mic/Aux');if(filters.length)setFiltersEnabled(filters.every(filter=>filter.filterEnabled)); } catch(error){reportHubError(error,'OBS · filtros iniciais','OBS conectou, mas os filtros do microfone não puderam ser consultados. Atualize os filtros antes de alterá-los.');}
         setActiveProfile(profile);
         setObsConfig((prev) => ({
           ...prev,
@@ -325,7 +326,7 @@ export default function App() {
   // Hook up OBS service events on mount
   useEffect(() => {
     obsService.onConnectionStateChange = (connected, error) => {
-      if(!connected){setSmartDucking(false);void smartDuckingController.stop().catch(restoreError=>console.warn('Restauração do Smart Ducking aguardando reconexão:',restoreError));}
+      if(!connected){setSmartDucking(false);void smartDuckingController.stop().catch(restoreError=>reportHubError(restoreError,'Smart Ducking · restauração pendente','O ganho original não pôde ser restaurado porque o OBS está desconectado. A restauração será tentada na próxima conexão.'));}
       else {void smartDuckingController.stop().catch(restoreError=>setStatusMessage({text:'OBS conectado, mas não foi possível restaurar o ganho anterior do Smart Ducking: '+(restoreError instanceof Error?restoreError.message:String(restoreError)),color:'#dc2626'}));}
       setObsConfig((prev) => ({
         ...prev,
@@ -342,7 +343,7 @@ export default function App() {
 
     obsService.onSceneChange = (sceneName) => {
       setCurrentScene(sceneName);
-      void obsService.getSceneItems(sceneName).then(setSceneSources).catch(error=>console.warn('Não foi possível atualizar fontes da cena:',error));
+      void obsService.getSceneItems(sceneName).then(setSceneSources).catch(error=>reportHubError(error,'OBS · atualização de fontes','A cena mudou, mas não foi possível atualizar suas fontes. Os dados anteriores foram mantidos.'));
       setScenes((prev) =>
         prev.map((s) => ({ ...s, active: s.name === sceneName }))
       );
@@ -534,7 +535,7 @@ export default function App() {
 
   const handlePTZControl = async (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset' | 'focus_auto') => {
     try { if(obsConfig.mode!=='direct')throw new Error('PTZ bloqueado em Simulação.');await sendPTZCommand(action);if(action!=='reset'&&action!=='focus_auto'){await new Promise(resolve=>window.setTimeout(resolve,250));await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}setStatusMessage({text:action==='focus_auto'?'Autofoco confirmado pela câmera PTZ.':action==='reset'?'Posição Home confirmada pela câmera PTZ.':'Câmera PTZ confirmou o movimento '+action+' e a parada.',color:'#16a34a'}); }
-    catch(err){if(action!=='reset'&&action!=='focus_auto'){try{await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}catch(stopError){console.error('Parada de emergência PTZ não confirmada:',stopError);}}setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
+    catch(err){if(action!=='reset'&&action!=='focus_auto'){try{await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}catch(stopError){reportHubError(stopError,'PTZ · parada de emergência','O comando principal falhou e a parada de emergência também não foi confirmada. Interrompa o controle e verifique a câmera.');}}setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
   const handleUpdateTicker = async (text: string, _isBlinking: boolean, _color: string, _speed: string, badge?: string) => {
