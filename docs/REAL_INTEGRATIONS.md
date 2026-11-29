@@ -62,7 +62,7 @@ Smart Ducking subscribes to OBS `InputVolumeMeters` events, converts actual line
 
 ## VDO.Ninja
 
-The VDO.Ninja tab can create or update a real OBS `browser_source` in the current program scene using the generated HTTPS room URL. It verifies the source type and URL after the OBS request. The OBS Browser Source is the actual ingest path; the guest/chat panel does not claim to be a VDO.Ninja control API or live guest telemetry feed.
+The VDO.Ninja tab can create or update a real OBS `browser_source` in the current program scene using the generated HTTPS room URL. It verifies the source type and URL after the OBS request. The Master Control source injector can also create a local `ffmpeg_source` for a supplied media path. The new Fontes OBS tab reads `GetSceneItemList` and toggles source visibility through `SetSceneItemEnabled`, with a read-back before changing the UI. The OBS Browser Source is the actual ingest path; the guest/chat panel does not claim to be a VDO.Ninja control API or live guest telemetry feed.
 
 ## PTZ camera control (VISCA over IP)
 
