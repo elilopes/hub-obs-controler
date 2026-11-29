@@ -31,13 +31,13 @@ export class MultiSoftwareService {
     });
     if(!window.QWebChannel) throw new Error('Cliente Qt QWebChannel não foi inicializado.');
   }
-  private async connectMeld(host:string):Promise<void>{
+  private async connectMeld(host:string,port:number):Promise<void>{
     await this.ensureQWebChannel();
-    const socket=new WebSocket(`ws://${host}:13376`);
+    const socket=new WebSocket(`ws://${host}:${port}`);
     await this.waitSocket(socket);
     await new Promise<void>((resolve,reject)=>{
       const timer=window.setTimeout(()=>{socket.close();reject(new Error('Meld Studio não concluiu o handshake QWebChannel.'))},7000);
-      try{this.meldChannel=new window.QWebChannel!(socket,(channel:any)=>{window.clearTimeout(timer);this.meldApi=channel.objects?.meld;if(!this.meldApi){reject(new Error('O servidor respondeu, mas o objeto de API Meld não foi publicado.'));return;}this.sockets.set('meld',socket);this.attachRpcSocket('meld',socket);resolve();});}
+      try{this.meldChannel=new window.QWebChannel!(socket,(channel:any)=>{window.clearTimeout(timer);this.meldApi=channel.objects?.meld;if(!this.meldApi){reject(new Error('O servidor respondeu, mas o objeto de API Meld não foi publicado.'));return;}this.sockets.set('meld',socket);socket.onclose=()=>{this.update('meld',{connected:false,connecting:false,error:'Meld Studio encerrou a conexão QWebChannel.'});};resolve();});}
       catch(error){window.clearTimeout(timer);reject(error instanceof Error?error:new Error(String(error)));}
     });
   }
@@ -90,7 +90,7 @@ export class MultiSoftwareService {
         const response=await this.httpRequest(id,'/api/');const body=await response.text();
         if(!body.trim())throw new Error('A API HTTP respondeu sem documento de estado. Confirme a API de controle do Wirecast e seu endpoint.');
       }else if(id==='meld'){
-        await this.connectMeld(host);
+        await this.connectMeld(host,port);
         if(typeof this.meldApi.version==='undefined' && !this.meldApi.session) throw new Error('API Meld respondeu sem expor o estado da sessão.');
       }else if(id==='prism'){
         const client=new OBSWebSocket();await client.connect(`ws://${host}:${port}`,tokenOrPassword||undefined,{rpcVersion:1});
