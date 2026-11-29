@@ -51,13 +51,14 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   const [statusNotification, setStatusNotification] = useState<string | null>(null);
 
   // Estados de Simulação e Controle Interativo do vMix
-  const [vmixPreviewInput, setVmixPreviewInput] = useState<number>(2);
-  const [vmixProgramInput, setVmixProgramInput] = useState<number>(1);
+  const [vmixPreviewInput, setVmixPreviewInput] = useState<number>(0);
+  const [vmixProgramInput, setVmixProgramInput] = useState<number>(0);
   const [vmixOverlays, setVmixOverlays] = useState<Record<number, boolean>>({ 1: false, 2: false, 3: false, 4: false });
   const [vmixIsStreaming, setVmixIsStreaming] = useState<boolean>(false);
   const [vmixIsRecording, setVmixIsRecording] = useState<boolean>(false);
   const [vmixFadeToBlack, setVmixFadeToBlack] = useState<boolean>(false);
-  const [vmixInputs, setVmixInputs] = useState<VMixInputItem[]>([
+  const [vmixInputs, setVmixInputs] = useState<VMixInputItem[]>([]); /* live inputs are populated only from the connected vMix API */
+  const unusedVmixInputs: VMixInputItem[] = [
     { number: 1, name: 'Câmera 1 - Apresentador Principal', type: 'camera', isAudioMuted: false, isActiveProgram: true, isActivePreview: false },
     { number: 2, name: 'Câmera 2 - Bancada / Visão Geral', type: 'camera', isAudioMuted: false, isActiveProgram: false, isActivePreview: true },
     { number: 3, name: 'Câmera 3 - Convidado Remoto (VDO.Ninja)', type: 'camera', isAudioMuted: false, isActiveProgram: false, isActivePreview: false },
@@ -69,58 +70,10 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   ]);
 
   // Estados de Streamlabs Desktop
-  const [slobsActiveScene, setSlobsActiveScene] = useState<string>('scene-chat');
+  const [slobsActiveScene, setSlobsActiveScene] = useState<string>('');
   const [slobsIsStreaming, setSlobsIsStreaming] = useState<boolean>(false);
   const [slobsIsRecording, setSlobsIsRecording] = useState<boolean>(false);
-  const [slobsScenes, setSlobsScenes] = useState<StreamlabsScene[]>([
-    {
-      id: 'scene-chat',
-      name: 'Just Chatting / Conversa',
-      active: true,
-      sources: [
-        { id: 'src-cam', name: 'Sony Alpha Câmera 4K', visible: true, muted: false },
-        { id: 'src-mic', name: 'Microfone Shure SM7B', visible: true, muted: false },
-        { id: 'src-alert', name: 'Alert Box Streamlabs', visible: true },
-        { id: 'src-spotify', name: 'Música de Fundo (Spotify)', visible: true, muted: false },
-      ],
-    },
-    {
-      id: 'scene-game',
-      name: 'Gameplay / Captura de Tela',
-      active: false,
-      sources: [
-        { id: 'src-game', name: 'Captura de Jogo / Display', visible: true },
-        { id: 'src-cam-pip', name: 'Câmera PIP Redonda', visible: true },
-        { id: 'src-chat-overlay', name: 'Chat na Tela (Transparente)', visible: true },
-      ],
-    },
-    {
-      id: 'scene-brb',
-      name: 'Be Right Back (Voltamos Já)',
-      active: false,
-      sources: [
-        { id: 'src-brb-loop', name: 'Animação Loop BRB', visible: true },
-        { id: 'src-timer', name: 'Cronômetro 5 Minutos', visible: true },
-      ],
-    },
-    {
-      id: 'scene-starting',
-      name: 'Iniciando em Breve',
-      active: false,
-      sources: [
-        { id: 'src-start-bg', name: 'Vídeo Abertura 60FPS', visible: true },
-        { id: 'src-start-audio', name: 'Trilha Sonora de Abertura', visible: true, muted: false },
-      ],
-    },
-    {
-      id: 'scene-ending',
-      name: 'Transmissão Encerrada / Créditos',
-      active: false,
-      sources: [
-        { id: 'src-credits', name: 'Rolagem de Créditos & Redes', visible: true },
-      ],
-    },
-  ]);
+  const [slobsScenes, setSlobsScenes] = useState<StreamlabsScene[]>([]);
 
   // Estados de PRISM Live Studio
   const [prismMode, setPrismMode] = useState<'horizontal' | 'vertical'>('horizontal');
@@ -141,16 +94,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   ]);
 
   // Estados de Streamer.bot
-  const [streamerBotActions] = useState<StreamerBotAction[]>([
-    { id: 'sb-1', name: 'Disparar Anúncio de Live no Chat', group: 'Chat', enabled: true, color: 'bg-purple-600', icon: '📢' },
-    { id: 'sb-2', name: 'Efeito Sonoro: Aplausos de Auditório', group: 'Áudio', enabled: true, color: 'bg-emerald-600', icon: '👏' },
-    { id: 'sb-3', name: 'Resetar Câmera PTZ para Preset 1', group: 'Câmeras', enabled: true, color: 'bg-blue-600', icon: '🎯' },
-    { id: 'sb-4', name: 'Girar Roleta de Recompensas de Pontos', group: 'Engajamento', enabled: true, color: 'bg-amber-600', icon: '🎡' },
-    { id: 'sb-5', name: 'Silenciar Trilha Musical (DMCA Safe)', group: 'Segurança', enabled: true, color: 'bg-rose-600', icon: '🔇' },
-    { id: 'sb-6', name: 'Mute Geral de Emergência', group: 'Segurança', enabled: true, color: 'bg-red-700', icon: '🚨' },
-    { id: 'sb-7', name: 'Trocar Cena no OBS via Streamer.bot', group: 'OBS Integration', enabled: true, color: 'bg-indigo-600', icon: '🎬' },
-    { id: 'sb-8', name: 'Enviar Mensagem Automática de Redes', group: 'Chat', enabled: true, color: 'bg-sky-600', icon: '💬' },
-  ]);
+  const [streamerBotActions] = useState<StreamerBotAction[]>([]);
   const [customActionInput, setCustomActionInput] = useState<string>('');
 
   // Subscrição aos eventos do serviço
@@ -307,14 +251,14 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               </h2>
             </div>
             <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-              Controle em tempo real de estúdios <strong>vMix, Streamlabs Desktop, PRISM Live Studio, Wirecast, Meld Studio e Streamer.bot</strong> via WebSocket e HTTP REST API. Alterna cenas, inputs, áudio e transmissão diretamente pelo Central Hub.
+              Controle por APIs reais de estúdios <strong>vMix, Streamlabs Desktop, PRISM Live Studio, Wirecast, Meld Studio e Streamer.bot</strong> via APIs e protocolos nativos. Comandos só são confirmados após resposta do programa. Não há modo de simulação.
             </p>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <span className="text-[11px] font-mono px-3 py-1.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-300 flex items-center gap-2">
               <Activity className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Ping: {currentConfig.lastPingMs || 12}ms</span>
+              <span>Ping: {currentConfig.lastPingMs == null ? '—' : `${currentConfig.lastPingMs}ms`}</span>
             </span>
           </div>
         </div>
@@ -426,7 +370,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
                       : 'bg-slate-100 text-slate-600 border border-slate-200'
                   }`}
                 >
-                  {currentConfig.connected ? (currentConfig.isSimulated ? 'Simulação Ativa' : 'Conectado Online') : 'Desconectado'}
+                  {currentConfig.connected ? 'Conectado Online' : 'Desconectado'}
                 </span>
                 <span className="text-[10px] text-slate-500 font-mono hidden sm:inline">
                   Protocolo: {currentConfig.protocol.toUpperCase()}
@@ -527,18 +471,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
                   ...prev,
                   [selectedSoftware]: { ...prev[selectedSoftware], isSimulated: !prev[selectedSoftware].isSimulated },
                 }));
-                setStatusNotification(`Modo de Simulação ${!currentConfig.isSimulated ? 'Ativado' : 'Desativado'}`);
-                setTimeout(() => setStatusNotification(null), 2000);
-              }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                currentConfig.isSimulated
-                  ? 'bg-amber-50 text-amber-800 border-amber-300 font-bold'
-                  : 'bg-slate-50 text-slate-600 border-slate-200'
-              }`}
-              title="Alternar entre envio de comando físico e simulação interativa"
-            >
-              {currentConfig.isSimulated ? '⚡ Simulação ON' : 'Físico Real'}
-            </button>
+                
           </div>
 
         </div>
