@@ -50,7 +50,7 @@ export class OBSWebSocketService {
       await this.fetchScenes();
       this.startStatsPolling();
       this.onConnectionStateChange?.(true);
-      return { version: response.obsWebSocketVersion, wsVersion: String(response.negotiatedRpcVersion) };
+      return { version: response.obsWebSocketVersion ?? 'unknown', wsVersion: response.negotiatedRpcVersion == null ? 'unknown' : String(response.negotiatedRpcVersion) };
     } catch (error) {
       this.isConnected = false;
       this.isConnecting = false;
