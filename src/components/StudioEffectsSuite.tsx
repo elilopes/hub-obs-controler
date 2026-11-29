@@ -165,7 +165,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       try {
         await applyLiveEffect({ captionsEnabled: true, captionText: '', captionStyle }, 'Fonte de legendas criada no OBS; aguardando transcrição.');
         const recognition = new SpeechRecognition(); recognition.lang = 'pt-BR'; recognition.continuous = true; recognition.interimResults = false;
-        recognition.onresult = (event: any) => { const transcript = Array.from(event.results).map((res: any) => res[0].transcript).join(''); if (transcript) { setLiveCaptionText(transcript); void applyLiveEffect({ captionsEnabled: true, captionText: transcript, captionStyle }, 'Legenda sincronizada na transmissão.'); } };
+        recognition.onresult = (event: any) => { const transcript = event.results[event.results.length - 1]?.[0]?.transcript?.trim() || ''; if (transcript) { setLiveCaptionText(transcript); void applyLiveEffect({ captionsEnabled: true, captionText: transcript, captionStyle }, 'Legenda sincronizada na transmissão.'); } };
         recognition.onerror = (event: any) => { setCaptionsActive(false); triggerToast('Reconhecimento de voz interrompido: ' + String(event.error || 'erro desconhecido')); };
         recognition.start(); speechRecognitionRef.current = recognition; setCaptionsActive(true);
       } catch (error) { triggerToast('Não foi possível iniciar legendas reais: ' + (error instanceof Error ? error.message : String(error))); }
