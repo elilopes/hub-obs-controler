@@ -636,7 +636,7 @@ export default function App() {
       if (!scenes.length) throw new Error('OBS não retornou cenas para instalar o compositor visual.');
       const url = new URL('/obs-effects.html', window.location.origin);
       url.searchParams.set('payload', JSON.stringify(next));
-      for (const scene of scenes) await obsAdapter.addBrowserSource(scene.name, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080);
+      for (const scene of scenes) { await obsAdapter.addBrowserSource(scene.name, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080); await obsService.sendSourceToTop(scene.name, 'Hub - Efeitos Visuais'); }
       const actual = await obsService.getInputSettings('Hub - Efeitos Visuais');
       if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a configuração do compositor visual.');
       for (const scene of scenes) { const items = await obsService.getSceneItems(scene.name); if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('OBS não confirmou o compositor visível na cena ' + scene.name + '.'); }
@@ -657,7 +657,7 @@ export default function App() {
       const payload = { ...studioVisualEffects, type: 'combined', tickerEnabled: Boolean(text || badge), tickerText: text, tickerBadge: badge || '', tickerColor: color, tickerSpeed: speed, tickerBlinking: isBlinking, tickerTextEffect: textEffect || 'none', tickerBoxEffect: boxEffect || 'minimal_dark' };
       const url = new URL('/obs-effects.html', window.location.origin);
       url.searchParams.set('payload', JSON.stringify(payload));
-      for (const scene of scenes) await obsAdapter.addBrowserSource(scene.name, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080);
+      for (const scene of scenes) { await obsAdapter.addBrowserSource(scene.name, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080); await obsService.sendSourceToTop(scene.name, 'Hub - Efeitos Visuais'); }
       const actual = await obsService.getInputSettings('Hub - Efeitos Visuais');
       if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a URL do compositor de efeitos.');
       for (const scene of scenes) { const items = await obsService.getSceneItems(scene.name); if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('Letreiro não confirmado na cena ' + scene.name + '.'); }

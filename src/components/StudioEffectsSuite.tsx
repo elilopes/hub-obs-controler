@@ -814,17 +814,19 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
               <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs space-y-2">
                 <span className="font-bold text-slate-800 block">Prévia local (não transmitida):</span>
                 <p className="text-slate-500 text-[11px]">
-                  Pressione qualquer tecla no seu teclado físico ou clique nos botões do mouse abaixo para ver a iluminação instantânea.
+                  A prévia local não captura eventos globais. Os eventos reais são desenhados diretamente pela Browser Source do OBS quando o plugin conecta.
                 </p>
                 <div className="flex items-center gap-2 pt-1">
-                  <button disabled
+                  <button
+                    disabled
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                       mouseClicked === 'left' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
                   >
                     Botão Esquerdo
                   </button>
-                  <button disabled
+                  <button
+                    onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com captura global do mouse' }, 'Mouse Overlay aplicado no OBS.')}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                       mouseClicked === 'right' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
@@ -952,7 +954,7 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
                   />
                 </div>
                 <div>
-                  <div className="flex justify-between text-xs font-bold text-slate-700 mb-1"><span>Desfoque da Sombra</span><span className="font-mono text-blue-700">{shadowBlur}px</span></div>
+                  <div className="flex justify-between text-xs font-bold text-slate-700 mb-1"><span>Deslocamento da Sombra</span><span className="font-mono text-blue-700">{shadowBlur}px</span></div>
                   <input type="range" min="0" max="40" value={shadowBlur} onChange={(e) => { const value = Number(e.target.value); setShadowBlur(value); if (strokeGlowEnabled) void applyStrokeGlow(true, strokeColor, strokeWidth, glowColor, glowRadius, value, shadowOpacity); }} className="w-full accent-blue-600" />
                 </div>
                 <div>
