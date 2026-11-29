@@ -528,11 +528,61 @@ export default function App() {
       setStatusMessage({ text: successText, color: '#16a34a' }); return true;
     } catch (err) { setStatusMessage({ text: `Falha ${vendor}: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
   };
-  const handleStartAllRTMP = async () => { if (await runVendorAction('obs-multi-rtmp','StartAll','Plugin obs-multi-rtmp confirmou StartAll.')) setDestinations(prev=>prev.map(d=>({...d,status:'streaming'}))); };
-  const handleStopAllRTMP = async () => { if (await runVendorAction('obs-multi-rtmp','StopAll','Plugin obs-multi-rtmp confirmou StopAll.')) setDestinations(prev=>prev.map(d=>({...d,status:'idle'}))); };
-  const handleSyncAitum = async () => { await runVendorAction('aitum-vertical','SyncCanvas','Aitum confirmou SyncCanvas.'); };
-  const handleStartAitum = async () => { if (await runVendorAction('aitum-vertical','StartStreaming','Aitum confirmou StartStreaming.')) setAitumStreaming(true); };
-  const handleStopAitum = async () => { if (await runVendorAction('aitum-vertical','StopStreaming','Aitum confirmou StopStreaming.')) setAitumStreaming(false); };
+  const handleStartAllRTMP = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      await obsService.verifyMultiRtmpPlugin();
+      await obsService.callVendor('sorayuki.multi_rtmp','start_all');
+      const response = await obsService.callVendor('sorayuki.multi_rtmp','list_targets');
+      const targets = response.targets;
+      if (!Array.isArray(targets) || !targets.length) throw new Error('Plugin não retornou destinos reais.');
+      const enabled = destinations.filter(d => d.enabled);
+      const missing = enabled.filter(d => !targets.some((t:any) => String(t.name).trim().toLowerCase()===d.name.trim().toLowerCase() && t.streaming===true));
+      if (missing.length) throw new Error('Transmissão não confirmada para: '+missing.map(d=>d.name).join(', '));
+      setDestinations(prev=>prev.map(d=>({...d,status:d.enabled?'streaming':d.status})));
+      setStatusMessage({text:'Todos os destinos habilitados foram confirmados transmitindo.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Falha ao confirmar destinos: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
+  const handleStopAllRTMP = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      await obsService.verifyMultiRtmpPlugin();
+      await obsService.callVendor('sorayuki.multi_rtmp','stop_all');
+      const response = await obsService.callVendor('sorayuki.multi_rtmp','list_targets');
+      const targets = response.targets;
+      if (!Array.isArray(targets) || !targets.length) throw new Error('Plugin não retornou destinos reais.');
+      const active = targets.filter((t:any)=>t.streaming===true);
+      if (active.length) throw new Error('Ainda existem destinos transmitindo: '+active.map((t:any)=>t.name).join(', '));
+      setDestinations(prev=>prev.map(d=>({...d,status:'idle'})));
+      setStatusMessage({text:'Parada confirmada em todos os destinos retornados pelo plugin.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Falha ao confirmar parada: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
+  const handleSyncAitum = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      const result = await obsService.verifyAitumVerticalCanvas(1080,1920);
+      setAitumStreaming(result.streaming);
+      setStatusMessage({text:'Aitum Vertical '+result.version+': canvas 1080x1920 verificado; transmissão '+(result.streaming?'ativa':'inativa')+'.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Validação Aitum falhou: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
+  const handleStartAitum = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      await obsService.callVendor('aitum-vertical-canvas','start_streaming',{width:1080,height:1920});
+      const status = await obsService.verifyAitumVerticalCanvas(1080,1920);
+      if (!status.streaming) throw new Error('O Aitum aceitou o comando, mas não confirmou streaming ativo.');
+      setAitumStreaming(true); setStatusMessage({text:'Aitum confirmou streaming vertical ativo.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Falha ao iniciar Aitum: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
+  const handleStopAitum = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      await obsService.callVendor('aitum-vertical-canvas','stop_streaming',{width:1080,height:1920});
+      const status = await obsService.verifyAitumVerticalCanvas(1080,1920);
+      if (status.streaming) throw new Error('O Aitum aceitou o comando, mas a transmissão continua ativa.');
+      setAitumStreaming(false); setStatusMessage({text:'Aitum confirmou streaming vertical encerrado.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Falha ao parar Aitum: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
 
   const handleToggleVirtualCam = async () => {
     try {
