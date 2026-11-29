@@ -230,15 +230,15 @@ async function handleOAuth(req,res,url) {
   if(action==='disconnect'&&req.method==='POST') {
     const entry=session?.tokens.get(tokenKey);
     if(entry) {
+      session.tokens.delete(tokenKey);
+      try { await persistSessions(); } catch(error) { session.tokens.set(tokenKey,entry); throw error; }
       try {
         const config=providerConfig(provider);
         const revoke=provider==='google'?'https://oauth2.googleapis.com/revoke':provider==='twitch'?'https://id.twitch.tv/oauth2/revoke':'https://discord.com/api/oauth2/token/revoke';
         await fetch(revoke,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:entry.accessToken,client_id:config.clientId,client_secret:config.clientSecret})});
       } catch {}
-      session.tokens.delete(tokenKey);
-      await persistSessions();
     }
-    return json(res,200,{connected:false,provider});
+    return json(res,200,{connected:false,provider,purpose});
   }
   return false;
 }
