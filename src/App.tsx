@@ -718,6 +718,7 @@ export default function App() {
 
   const handleDisconnect = async () => {
     await obsService.disconnect();
+    setObsPluginStatus({multiRtmp:'unknown',aitum:'unknown'});
     setObsConfig((prev) => ({ ...prev, connected: false }));
     setStatusMessage({ text: 'Desconectado do OBS Studio', color: '#d97706' });
   };
