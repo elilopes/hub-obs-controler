@@ -241,6 +241,14 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const [rotZ, setRotZ] = useState<number>(0); // Roll
   const [perspective, setPerspective] = useState<number>(800);
   const [depthZ, setDepthZ] = useState<number>(0);
+  const [transform3DEnabled, setTransform3DEnabled] = useState<boolean>(false);
+
+  const applyTransform3D = async (enabled: boolean, x = rotX, y = rotY, z = rotZ, depth = depthZ, perspectiveValue = perspective) => {
+    const sourceName = selectedFilterSource || sourceNames[0];
+    if (!sourceName) { triggerToast('Selecione uma fonte de vídeo da cena ativa para Transformação 3D.'); return false; }
+    const settings = { 'Camera.Mode': 2, 'Camera.FieldOfView': 35 + (1200 - perspectiveValue) / 800 * 85, 'Position.X': 0, 'Position.Y': 0, 'Position.Z': depth, 'Rotation.X': x, 'Rotation.Y': y, 'Rotation.Z': z, 'Rotation.Order': 4, 'Scale.X': 100, 'Scale.Y': 100, 'Shear.X': 0, 'Shear.Y': 0, 'Mipmapping': true };
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub 3D Transform', filterKind: 'obs-stream-effects-filter-transform', settings, enabled } }, enabled ? 'Filtro 3D Transform do StreamFX aplicado e confirmado em ' + sourceName + '.' : 'Filtro 3D Transform desativado e confirmado em ' + sourceName + '.');
+  };
 
   const toolTabs = [
     { id: 'masks', label: 'Advanced Masks', icon: <Heart className="w-4 h-4" /> },
@@ -1205,6 +1213,13 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 <Box className="w-4 h-4 text-cyan-600" />
                 Transformações 3D em Tempo Real
               </h4>
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Fonte que receberá a transformação 3D</label>
+                <select value={selectedFilterSource || sourceNames[0] || ''} onChange={(e) => setSelectedFilterSource(e.target.value)} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white">
+                  <option value="">Selecione uma fonte da cena ativa</option>
+                  {sourceNames.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </div>
               <p className="text-xs text-slate-600">
                 Rotacione qualquer fonte nos eixos X, Y e Z com profundidade e perspectiva espacial para apresentações dinâmicas e overlays gamers.
               </p>
@@ -1220,7 +1235,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="-45"
                     max="45"
                     value={rotX}
-                    onChange={(e) => setRotX(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setRotX(value); if (transform3DEnabled) void applyTransform3D(true, value, rotY, rotZ, depthZ, perspective); }}
                     className="w-full accent-cyan-600"
                   />
                 </div>
@@ -1235,11 +1250,18 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="-45"
                     max="45"
                     value={rotY}
-                    onChange={(e) => setRotY(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setRotY(value); if (transform3DEnabled) void applyTransform3D(true, rotX, value, rotZ, depthZ, perspective); }}
                     className="w-full accent-cyan-600"
                   />
                 </div>
-
+                <div>
+                  <div className="flex justify-between font-bold text-slate-700 mb-1"><span>Rotação Z (Roll)</span><span className="font-mono text-cyan-700">{rotZ}°</span></div>
+                  <input type="range" min="-180" max="180" value={rotZ} onChange={(e) => { const value = Number(e.target.value); setRotZ(value); if (transform3DEnabled) void applyTransform3D(true, rotX, rotY, value, depthZ, perspective); }} className="w-full accent-cyan-600" />
+                </div>
+                <div>
+                  <div className="flex justify-between font-bold text-slate-700 mb-1"><span>Profundidade Z</span><span className="font-mono text-cyan-700">{depthZ}</span></div>
+                  <input type="range" min="-100" max="100" value={depthZ} onChange={(e) => { const value = Number(e.target.value); setDepthZ(value); if (transform3DEnabled) void applyTransform3D(true, rotX, rotY, rotZ, value, perspective); }} className="w-full accent-cyan-600" />
+                </div>
                 <div>
                   <div className="flex justify-between font-bold text-slate-700 mb-1">
                     <span>Perspectiva 3D</span>
@@ -1250,7 +1272,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="400"
                     max="1200"
                     value={perspective}
-                    onChange={(e) => setPerspective(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setPerspective(value); if (transform3DEnabled) void applyTransform3D(true, rotX, rotY, rotZ, depthZ, value); }}
                     className="w-full accent-cyan-600"
                   />
                 </div>
@@ -1259,7 +1281,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
           </div>
 
           <div className="lg:col-span-6">
-            <button type="button" onClick={() => void applyLiveEffect({ requires: 'plugin de transformação 3D para OBS, como StreamFX, instalado e com filtro 3D disponível' }, 'Transformação 3D aplicada no OBS.')} className="w-full rounded-lg bg-cyan-700 text-white p-2 text-xs font-bold mb-3">Aplicar Transformação 3D no OBS</button>
+            <button type="button" onClick={() => { const enabled = !transform3DEnabled; void applyTransform3D(enabled).then(ok => { if (ok) setTransform3DEnabled(enabled); }); }} className="w-full rounded-lg bg-cyan-700 text-white p-2 text-xs font-bold mb-3">{transform3DEnabled ? 'Desativar Transformação 3D no OBS' : 'Aplicar Transformação 3D no OBS'}</button>
+            <p className="text-[10px] text-slate-500 mb-2">Usa o filtro StreamFX `obs-stream-effects-filter-transform`. Requer StreamFX instalado e carregado no OBS.</p>
             <div 
               className="relative aspect-video bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center p-6"
               style={{ perspective: `${perspective}px` }}
