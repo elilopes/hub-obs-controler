@@ -216,17 +216,14 @@ export const VDONinjaTab: React.FC<VDONinjaTabProps> = ({ onInjectVDONinja }) =>
               <Video className="w-5 h-5 text-blue-600" />
               <h2 className="font-bold text-slate-800 text-base">Convidados Conectados ({guests.length})</h2>
             </div>
-            <span className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              Convidados não consultados pela API
-            </span>
+            <span className="text-xs bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full font-semibold">Sem telemetria externa</span>
           </div>
 
           {guests.length === 0 ? (
             <div className="text-center py-8 bg-slate-50 rounded-lg border border-dashed border-slate-300">
               <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
               <p className="text-xs font-semibold text-slate-600">Nenhum convidado na sala no momento.</p>
-              <p className="text-[11px] text-slate-400">Envie o link de convite para que eles entrem pela webcam.</p>
+              <p className="text-[11px] text-slate-400">A presença dos convidados não é consultada nesta integração. Use a fonte Browser no OBS para receber vídeo.</p>
             </div>
           ) : (
             <div className="space-y-3">
