@@ -517,16 +517,8 @@ export default function App() {
     setDestinations((prev) => prev.filter((d) => d.id !== id));
   };
 
-  const handleToggleDestination = (id: string) => {
-    setDestinations((prev) =>
-      prev.map((d) => {
-        if (d.id === id) {
-          const isLive = d.status === 'streaming';
-          return { ...d, status: isLive ? 'idle' : 'streaming' };
-        }
-        return d;
-      })
-    );
+  const handleToggleDestination = (_id: string) => {
+    setStatusMessage({ text: 'Estado do destino não pode ser alterado manualmente. Use o controle do plugin e aguarde a confirmação de transmissão.', color: '#d97706' });
   };
 
   const runVendorAction = async (vendor: string, request: string, successText: string) => {
