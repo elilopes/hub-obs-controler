@@ -1,5 +1,5 @@
 import OBSWebSocket from 'obs-websocket-js';
-import { SceneItem, StreamStats } from '../types';
+import { SceneItem, StreamStats, OBSSceneSource } from '../types';
 
 export class OBSWebSocketService {
   private obs: OBSWebSocket | null = null;
@@ -279,6 +279,20 @@ export class OBSWebSocketService {
     if(result.status!=='target_deleted')throw new Error('Multi-RTMP não confirmou exclusão do destino.');
     const remaining=await this.getMultiRtmpOutputStatuses();
     if(remaining.some(item=>item.id===id))throw new Error('Destino ainda aparece na lista após solicitação de exclusão.');
+  }
+  public async getSceneItems(sceneName:string):Promise<OBSSceneSource[]>{
+    const result=await this.requireConnection().call('GetSceneItemList',{sceneName});
+    if(!Array.isArray(result.sceneItems))throw new Error('OBS não retornou as fontes da cena '+sceneName+'.');
+    return result.sceneItems.map((item:any)=>{
+      if(typeof item.sceneItemId!=='number'||typeof item.sourceName!=='string'||typeof item.sceneItemEnabled!=='boolean')throw new Error('OBS retornou um item de cena sem ID, nome ou visibilidade verificável.');
+      return {sceneItemId:item.sceneItemId,sourceName:item.sourceName,sceneItemEnabled:item.sceneItemEnabled};
+    });
+  }
+  public async setSceneItemEnabled(sceneName:string,sceneItemId:number,enabled:boolean):Promise<void>{
+    await this.requireConnection().call('SetSceneItemEnabled',{sceneName,sceneItemId,sceneItemEnabled:enabled});
+    const items=await this.getSceneItems(sceneName);
+    const actual=items.find(item=>item.sceneItemId===sceneItemId);
+    if(!actual||actual.sceneItemEnabled!==enabled)throw new Error('OBS não confirmou a visibilidade da fonte solicitada.');
   }
   public async fetchScenes(): Promise<SceneItem[]> {
     const client = this.requireConnection();
