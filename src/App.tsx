@@ -543,9 +543,9 @@ export default function App() {
   const handleApplyVisualEffect = async (patch: Record<string, unknown>): Promise<void> => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
-      const sourceFilter = patch.sourceFilter as { sourceName: string; filterName: string; filterKind: string; settings: Record<string, unknown> } | undefined;
+      const sourceFilter = patch.sourceFilter as { sourceName: string; filterName: string; filterKind: string; settings: Record<string, unknown>; enabled?: boolean } | undefined;
       if (sourceFilter) {
-        await obsService.upsertSourceFilter(sourceFilter.sourceName, sourceFilter.filterName, sourceFilter.filterKind, sourceFilter.settings);
+        await obsService.upsertSourceFilter(sourceFilter.sourceName, sourceFilter.filterName, sourceFilter.filterKind, sourceFilter.settings, sourceFilter.enabled !== false);
         setStatusMessage({ text: 'Filtro de cor aplicado e verificado na fonte ' + sourceFilter.sourceName + '.', color: '#16a34a' });
         return;
       }

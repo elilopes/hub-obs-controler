@@ -516,8 +516,16 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 </label>
               </div>
 
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Fonte de webcam/vídeo para rastreamento</label>
+                <select value={selectedFilterSource || sourceNames[0] || ''} onChange={(e) => setSelectedFilterSource(e.target.value)} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white">
+                  <option value="">Selecione uma fonte da cena ativa</option>
+                  {sourceNames.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </div>
+
               <p className="text-xs text-slate-600">
-                Utiliza rastreamento facial em tempo real na GPU para centralizar o apresentador automaticamente via pan/tilt digital, mantendo o enquadramento perfeito sem cortes manuais.
+                Integra o filtro Face Tracker do OBS. Requer o plugin norihiro/obs-face-tracker e os modelos dlib instalados; a aplicação só é confirmada após o OBS criar e verificar o filtro na fonte selecionada.
               </p>
 
               <div className="space-y-3">

@@ -369,14 +369,24 @@ export class OBSWebSocketService {
     if(!Array.isArray(result.sourceFilterKinds)||!result.sourceFilterKinds.every((kind:any)=>typeof kind==='string'))throw new Error('OBS não retornou uma lista válida de tipos de filtro.');
     return result.sourceFilterKinds;
   }
-  public async upsertSourceFilter(sourceName:string,filterName:string,filterKind:string,filterSettings:Record<string,unknown>):Promise<void> {
+  public async upsertSourceFilter(sourceName:string,filterName:string,filterKind:string,filterSettings:Record<string,unknown>,enabled=true):Promise<void> {
     if(!sourceName.trim()||!filterName.trim())throw new Error('Selecione uma fonte e informe o nome do filtro.');
-    const kinds=await this.getSourceFilterKinds();
-    if(!kinds.includes(filterKind))throw new Error('Este filtro não está disponível nesta instalação do OBS: '+filterKind+'.');
     const existing=(await this.getSourceFilters(sourceName)).find(filter=>filter.filterName===filterName);
+    if(!enabled){
+      if(!existing)throw new Error('O filtro '+filterName+' ainda não existe na fonte '+sourceName+'.');
+      await this.setSourceFilterEnabled(sourceName,filterName,false);
+      const disabled=(await this.getSourceFilters(sourceName)).find(filter=>filter.filterName===filterName);
+      if(!disabled||disabled.filterEnabled)throw new Error('OBS não confirmou a desativação do filtro '+filterName+'.');
+      return;
+    }
+    const kinds=await this.getSourceFilterKinds();
+    if(!kinds.includes(filterKind))throw new Error('Este filtro não está disponível nesta instalação do OBS: '+filterKind+'. Instale/ative o plugin correspondente e reinicie o OBS.');
     if(existing&&existing.filterKind!==filterKind)throw new Error('Já existe um filtro com esse nome e tipo diferente na fonte selecionada.');
-    if(!existing)await this.requireConnection().call('CreateSourceFilter',{sourceName,filterName,filterKind,filterSettings:filterSettings as any});
-    else await this.setSourceFilterSettings(sourceName,filterName,filterSettings);
+    if(!existing){
+      const defaults=await this.requireConnection().call('GetSourceFilterDefaultSettings',{filterKind});
+      const initialSettings={...(defaults.defaultFilterSettings||{}),...filterSettings};
+      await this.requireConnection().call('CreateSourceFilter',{sourceName,filterName,filterKind,filterSettings:initialSettings as any});
+    }else await this.setSourceFilterSettings(sourceName,filterName,filterSettings);
     await this.setSourceFilterEnabled(sourceName,filterName,true);
     const verified=(await this.getSourceFilters(sourceName)).find(filter=>filter.filterName===filterName);
     if(!verified||verified.filterKind!==filterKind||!verified.filterEnabled)throw new Error('OBS não confirmou a criação/ativação do filtro '+filterName+'.');
