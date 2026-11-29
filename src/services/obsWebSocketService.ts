@@ -193,23 +193,6 @@ export class OBSWebSocketService {
     throw new Error('Multi-RTMP não confirmou todos os destinos em '+timeoutMs+'ms. '+lastError);
   }
 
-  public async waitForMultiRtmpTargets(expectedNames: string[], expectedStreaming: boolean, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean}>> {
-    if(!expectedNames.length) throw new Error('Nenhum destino foi informado para validação.');
-    const deadline=Date.now()+timeoutMs;let lastError='';
-    while(Date.now()<deadline) {
-      try {
-        const outputs=await this.getMultiRtmpOutputStatuses();
-        const byName=new Map(outputs.map(o=>[o.name.trim().toLowerCase(),o]));
-        const allConfirmed=expectedNames.every(name=>byName.get(name.trim().toLowerCase())?.streaming===expectedStreaming);
-        if(allConfirmed) return outputs;
-        const missing=expectedNames.filter(name=>byName.get(name.trim().toLowerCase())?.streaming!==expectedStreaming);
-        lastError='Destinos sem estado esperado: '+missing.join(', ');
-      } catch(error) { lastError=error instanceof Error?error.message:String(error); }
-      await new Promise(resolve=>setTimeout(resolve,350));
-    }
-    throw new Error('Multi-RTMP não confirmou o estado de todos os destinos em '+timeoutMs+'ms. '+lastError);
-  }
-
   public async syncAitumVerticalScene(width = 1080, height = 1920): Promise<{version:string;scene:string;streaming:boolean;recording:boolean}> {
     await this.verifyVendorInstalled('aitum-vertical-canvas');
     const scene = await this.getCurrentScene();
