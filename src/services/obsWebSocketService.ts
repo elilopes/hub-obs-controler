@@ -240,7 +240,7 @@ export class OBSWebSocketService {
   public async getMultiRtmpOutputStatuses(): Promise<Array<{ id: string; name: string; streaming: boolean; enabled:boolean }>> {
     const response = await this.callVendor('sorayuki.multi_rtmp', 'list_targets');
     const outputs = response.targets ?? response.outputs ?? response.destinations;
-    if (!Array.isArray(outputs) || outputs.length === 0) throw new Error('O plugin Multi-RTMP não forneceu a lista real de saídas; estado dos destinos permanece desconhecido.');
+    if (!Array.isArray(outputs)) throw new Error('O plugin Multi-RTMP não forneceu uma lista de saídas válida; estado dos destinos permanece desconhecido.');
     return outputs.map((item: any) => {
       const id = String(item.id ?? item.key ?? '');
       const name = String(item.name ?? item.title ?? '');
