@@ -543,6 +543,12 @@ export default function App() {
   const handleApplyVisualEffect = async (patch: Record<string, unknown>): Promise<void> => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      const sourceFilter = patch.sourceFilter as { sourceName: string; filterName: string; filterKind: string; settings: Record<string, unknown> } | undefined;
+      if (sourceFilter) {
+        await obsService.upsertSourceFilter(sourceFilter.sourceName, sourceFilter.filterName, sourceFilter.filterKind, sourceFilter.settings);
+        setStatusMessage({ text: 'Filtro de cor aplicado e verificado na fonte ' + sourceFilter.sourceName + '.', color: '#16a34a' });
+        return;
+      }
       const unsupported = String(patch.requires || '');
       if (unsupported) throw new Error('Este efeito requer integração específica ainda não disponível: ' + unsupported + '. Nenhuma simulação foi aplicada.');
       const next = { ...studioVisualEffects, ...patch, type: 'studio' };
@@ -971,6 +977,7 @@ export default function App() {
             <ScriptsAutomationsTab
               onTriggerScriptSim={handleTriggerScriptSim}
               onApplyVisualEffect={handleApplyVisualEffect}
+              sourceNames={sceneSources.map(source => source.sourceName)}
               isStreaming={stats.isStreaming}
             />
           )}

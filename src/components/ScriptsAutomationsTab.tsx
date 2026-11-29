@@ -29,12 +29,14 @@ import { StudioEffectsSuite } from './StudioEffectsSuite';
 interface ScriptsAutomationsTabProps {
   onTriggerScriptSim: (scriptId: string, name: string) => void;
   onApplyVisualEffect: (patch: Record<string, unknown>) => Promise<void>;
+  sourceNames: string[];
   isStreaming?: boolean;
 }
 
 export const ScriptsAutomationsTab: React.FC<ScriptsAutomationsTabProps> = ({
   onTriggerScriptSim,
   onApplyVisualEffect,
+  sourceNames,
   isStreaming = false,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'visual' | 'automacao' | 'audio' | 'interatividade'>('all');
@@ -696,7 +698,7 @@ Perspective = 800.0`,
         )}
       </div>
 
-      <StudioEffectsSuite onNotify={(msg) => onTriggerScriptSim('fx', msg)} onApplyEffect={onApplyVisualEffect} />
+      <StudioEffectsSuite onNotify={(msg) => onTriggerScriptSim('fx', msg)} onApplyEffect={onApplyVisualEffect} sourceNames={sourceNames} />
 
       {/* Filter and Search Bar */}
       <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">

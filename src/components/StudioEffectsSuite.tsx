@@ -33,9 +33,10 @@ import {
 interface StudioEffectsSuiteProps {
   onNotify?: (msg: string) => void;
   onApplyEffect?: (patch: Record<string, unknown>) => Promise<void>;
+  sourceNames?: string[];
 }
 
-export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify, onApplyEffect }) => {
+export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify, onApplyEffect, sourceNames = [] }) => {
   const [activeTool, setActiveTool] = useState<
     'masks' | 'facetrack' | 'greenscreen' | 'inputoverlay' | 'stroke_glow' | 'dsk' | 'captions' | 'lumetric' | 'transform3d'
   >('masks');
@@ -217,6 +218,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const [lumTint, setLumTint] = useState<number>(0);
   const [lumSaturation, setLumSaturation] = useState<number>(115);
   const [selectedLut, setSelectedLut] = useState<'none' | 'teal_orange' | 'vintage' | 'film_noir' | 'vivid' | 'clean_studio'>('teal_orange');
+  const [selectedFilterSource, setSelectedFilterSource] = useState<string>('');
 
   const applyLutPreset = (lut: typeof selectedLut) => {
     setSelectedLut(lut);
@@ -239,8 +241,23 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       setLumTempKelvin(5600);
       setLumContrast(12);
       setLumSaturation(105);
-      triggerToast('💡 LUT Clean Studio Broadcast aplicado!');
+      triggerToast('💡 Preset Clean Studio selecionado.');
     }
+    void applyColorGrade(lut).catch(error => triggerToast('Falha no filtro de cor OBS: ' + (error instanceof Error ? error.message : String(error))));
+  };
+
+  const applyColorGrade = async (lut: typeof selectedLut) => {
+    const sourceName = selectedFilterSource || sourceNames[0];
+    if (!sourceName) { triggerToast('Nenhuma fonte de vídeo encontrada na cena ativa.'); return; }
+    const presets: Record<typeof selectedLut, Record<string, number>> = {
+      none: { gamma: 0, contrast: 0, brightness: 0, saturation: 0, hue_shift: 0, opacity: 1 },
+      teal_orange: { gamma: 0, contrast: 0.25, brightness: 0.02, saturation: 0.25, hue_shift: -4, opacity: 1 },
+      vintage: { gamma: 0.05, contrast: 0.05, brightness: 0.01, saturation: -0.15, hue_shift: -8, opacity: 1 },
+      film_noir: { gamma: 0, contrast: 0.45, brightness: 0, saturation: -1, hue_shift: 0, opacity: 1 },
+      vivid: { gamma: 0, contrast: 0.08, brightness: 0.02, saturation: 0.35, hue_shift: 0, opacity: 1 },
+      clean_studio: { gamma: 0, contrast: 0.12, brightness: 0.01, saturation: 0.05, hue_shift: 0, opacity: 1 },
+    };
+    await applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Color Grade', filterKind: 'color_filter_v2', settings: presets[lut] } }, 'Correção de cor aplicada pelo filtro nativo do OBS em ' + sourceName + '.');
   };
 
   // 9. 3D TRANSFORMS STATE
@@ -1079,6 +1096,15 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
               <p className="text-xs text-slate-600">
                 Script de correção de cor profissional para ajustar exposição, contraste, temperatura e aplicar filtros de cor cinematográficos (LUTs) com facilidade.
               </p>
+
+              <div className="space-y-1">
+                <label className="text-xs font-bold text-slate-700">Fonte de vídeo que receberá o filtro nativo do OBS</label>
+                <select value={selectedFilterSource || sourceNames[0] || ''} onChange={(e) => setSelectedFilterSource(e.target.value)} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white">
+                  <option value="">Selecione uma fonte da cena ativa</option>
+                  {sourceNames.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+                <p className="text-[10px] text-slate-500">Os presets abaixo são aplicados como Color Correction nativo do OBS; não carregam arquivos LUT .cube.</p>
+              </div>
 
               {/* Presets de LUTs */}
               <div>
