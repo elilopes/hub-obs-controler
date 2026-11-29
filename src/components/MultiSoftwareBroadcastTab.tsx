@@ -58,17 +58,6 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   const [vmixIsRecording, setVmixIsRecording] = useState<boolean>(false);
   const [vmixFadeToBlack, setVmixFadeToBlack] = useState<boolean>(false);
   const [vmixInputs, setVmixInputs] = useState<VMixInputItem[]>([]); /* live inputs are populated only from the connected vMix API */
-  const unusedVmixInputs: VMixInputItem[] = [
-    { number: 1, name: 'Câmera 1 - Apresentador Principal', type: 'camera', isAudioMuted: false, isActiveProgram: true, isActivePreview: false },
-    { number: 2, name: 'Câmera 2 - Bancada / Visão Geral', type: 'camera', isAudioMuted: false, isActiveProgram: false, isActivePreview: true },
-    { number: 3, name: 'Câmera 3 - Convidado Remoto (VDO.Ninja)', type: 'camera', isAudioMuted: false, isActiveProgram: false, isActivePreview: false },
-    { number: 4, name: 'Tela do PC / Slides Apresentação', type: 'desktop', isAudioMuted: true, isActiveProgram: false, isActivePreview: false },
-    { number: 5, name: 'Vinheta de Abertura / VT Vídeo', type: 'media', isAudioMuted: false, isActiveProgram: false, isActivePreview: false },
-    { number: 6, name: 'GC Lower Third / Notícias', type: 'title', isAudioMuted: true, isActiveProgram: false, isActivePreview: false },
-    { number: 7, name: 'Câmera Vertical Smartphone 9:16', type: 'camera', isAudioMuted: false, isActiveProgram: false, isActivePreview: false },
-    { number: 8, name: 'Multiview 4 Câmeras em Grade', type: 'desktop', isAudioMuted: true, isActiveProgram: false, isActivePreview: false },
-  ]);
-
   // Estados de Streamlabs Desktop
   const [slobsActiveScene, setSlobsActiveScene] = useState<string>('');
   const [slobsIsStreaming, setSlobsIsStreaming] = useState<boolean>(false);
@@ -78,6 +67,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   // Estados de PRISM Live Studio
   const [prismMode, setPrismMode] = useState<'horizontal' | 'vertical'>('horizontal');
   const [prismActiveScene, setPrismActiveScene] = useState<string>('');
+  const [prismScenes, setPrismScenes] = useState<string[]>([]);
   const [prismBeautyFilter, setPrismBeautyFilter] = useState<boolean>(true);
   const [prismStickers, setPrismStickers] = useState<boolean>(false);
   const [prismIsStreaming, setPrismIsStreaming] = useState<boolean>(false);
@@ -122,8 +112,14 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
       catch(error){setStatusNotification(`Conectado, mas falhou a leitura do estado do vMix: ${error instanceof Error?error.message:String(error)}`);}
     }
     if (res.success && selectedSoftware === 'streamlabs') {
-      try { const scenes=await multiSoftwareService.getStreamlabsScenes(); setSlobsScenes(scenes); setSlobsActiveScene(scenes.find(s=>s.active)?.id||''); }
-      catch(error){setStatusNotification(`Conectado, mas falhou a leitura das cenas Streamlabs: ${error instanceof Error?error.message:String(error)}`);}
+      try {
+        const [scenes,streaming]=await Promise.all([multiSoftwareService.getStreamlabsScenes(),multiSoftwareService.getStreamlabsStreamingStatus()]);
+        setSlobsScenes(scenes); setSlobsActiveScene(scenes.find(s=>s.active)?.id||''); setSlobsIsStreaming(streaming);
+      } catch(error) { setStatusNotification('Conectado, mas estado Streamlabs não pôde ser verificado: '+(error instanceof Error?error.message:String(error))); }
+    }
+    if (res.success && selectedSoftware === 'prism') {
+      try { const state=await multiSoftwareService.getPrismState(); setPrismScenes(state.scenes); setPrismActiveScene(state.activeScene); setPrismIsStreaming(state.streaming); }
+      catch(error) { setStatusNotification('Conectado, mas estado PRISM não pôde ser verificado: '+(error instanceof Error?error.message:String(error))); }
     }
     if (res.success && selectedSoftware === 'streamerbot') {
       try { setStreamerBotActions(await multiSoftwareService.getStreamerBotActions()); }
@@ -145,19 +141,24 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   };
 
   // HANDLERS DO VMIX - interface atualizada somente após resposta HTTP válida
-  const handleVMixCut = () => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Cut'); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
-  const handleVMixFade = (durationMs = 1000) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Fade', undefined, durationMs); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
-  const handleVMixQuickPlay = () => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('QuickPlay'); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
-  const handleVMixSelectInput = (num: number, target: 'preview' | 'program') => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand(target === 'preview' ? 'PreviewInput' : 'ActiveInput', num); if(target==='preview') setVmixPreviewInput(num); else setVmixProgramInput(num); return result; });
-  const handleVMixToggleOverlay = (overlayNum: number) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand(`OverlayInput${overlayNum}`, 6); setVmixOverlays(prev=>({...prev,[overlayNum]:!prev[overlayNum]})); return result; });
-  const handleVMixToggleMuteInput = (num: number) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Audio', num); setVmixInputs(prev=>prev.map(inp=>inp.number===num?{...inp,isAudioMuted:!inp.isAudioMuted}:inp)); return result; });
+  const refreshVMixState = async () => {
+    const state=await multiSoftwareService.getVMixState();
+    setVmixInputs(state.inputs);setVmixPreviewInput(state.preview);setVmixProgramInput(state.program);setVmixIsStreaming(state.isStreaming);setVmixIsRecording(state.isRecording);
+    return state;
+  };
+  const handleVMixCut = () => reportAction(async () => { await multiSoftwareService.sendVMixCommand('Cut'); const state=await refreshVMixState(); if(state.program!==vmixPreviewInput) throw new Error('vMix não confirmou a troca para o Preview solicitado.'); return {success:true,message:'Cut confirmado pelo estado real do vMix.'}; });
+  const handleVMixFade = (durationMs = 1000) => reportAction(async () => { await multiSoftwareService.sendVMixCommand('Fade',undefined,durationMs); const state=await refreshVMixState(); if(state.program!==vmixPreviewInput) throw new Error('vMix não confirmou a transição Fade.'); return {success:true,message:'Fade confirmado pelo estado real do vMix.'}; });
+  const handleVMixQuickPlay = () => reportAction(async () => { await multiSoftwareService.sendVMixCommand('QuickPlay'); await refreshVMixState(); return {success:true,message:'QuickPlay aceito e estado vMix atualizado a partir da API.'}; });
+  const handleVMixSelectInput = (num:number,target:'preview'|'program') => reportAction(async () => { await multiSoftwareService.sendVMixCommand(target==='preview'?'PreviewInput':'ActiveInput',num); const state=await refreshVMixState(); if((target==='preview'?state.preview:state.program)!==num) throw new Error('vMix não confirmou o input solicitado.'); return {success:true,message:'Input confirmado pelo estado real do vMix.'}; });
+  const handleVMixToggleOverlay = (overlayNum:number) => reportAction(async () => { await multiSoftwareService.sendVMixCommand('OverlayInput'+overlayNum,6); await refreshVMixState(); return {success:true,message:'Comando de overlay enviado; estado atualizado pela leitura do vMix.'}; });
+  const handleVMixToggleMuteInput = (num:number) => reportAction(async () => { const before=vmixInputs.find(i=>i.number===num); if(!before) throw new Error('Input não encontrado no estado atual do vMix.'); await multiSoftwareService.sendVMixCommand('Audio',num); const state=await refreshVMixState(); const after=state.inputs.find(i=>i.number===num); if(!after||after.isAudioMuted===before.isAudioMuted) throw new Error('vMix não confirmou a alteração de mute.'); return {success:true,message:'Mute confirmado pelo estado real do vMix.'}; });
 
   // Streamlabs Desktop
-  const handleSlobsSelectScene = (sceneId: string) => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('makeSceneActive','ScenesService',[sceneId]); setSlobsActiveScene(sceneId); setSlobsScenes(prev=>prev.map(s=>({...s,active:s.id===sceneId}))); return result; });
-  const handleSlobsToggleSourceVisibility = (sourceId: string) => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('setVisibility','SceneItem',[sourceId,true]); setSlobsScenes(prev=>prev.map(s=>({...s,sources:s.sources.map(src=>src.id===sourceId?{...src,visible:!src.visible}:src)}))); return result; });
+  const handleSlobsSelectScene = (sceneId:string) => reportAction(async () => { await multiSoftwareService.sendStreamlabsRPC('makeSceneActive','ScenesService',[sceneId]); const scenes=await multiSoftwareService.getStreamlabsScenes(); const active=scenes.find(s=>s.active); if(!active||active.id!==sceneId) throw new Error('Streamlabs não confirmou a cena ativa solicitada.'); setSlobsScenes(scenes);setSlobsActiveScene(active.id);return {success:true,message:'Cena ativa confirmada pelo Streamlabs.'}; });
+  const handleSlobsToggleSourceVisibility = (resourceId:string) => reportAction(async () => { const source=slobsScenes.flatMap(s=>s.sources).find(s=>s.resourceId===resourceId);if(!source)throw new Error('Fonte não encontrada na leitura atual do Streamlabs.');await multiSoftwareService.sendStreamlabsRPC('setVisibility',resourceId,[!source.visible]);const scenes=await multiSoftwareService.getStreamlabsScenes();const updated=scenes.flatMap(s=>s.sources).find(s=>s.resourceId===resourceId);if(!updated||updated.visible===source.visible)throw new Error('Streamlabs não confirmou a alteração de visibilidade.');setSlobsScenes(scenes);return {success:true,message:'Visibilidade confirmada pelo Streamlabs.'}; });
 
   // PRISM Live Studio
-  const handlePrismSelectScene = (sceneId: string, name: string) => reportAction(async () => { const result=await multiSoftwareService.sendPrismCommand('SetCurrentProgramScene',{sceneName:name}); setPrismActiveScene(sceneId); return result; });
+  const handlePrismSelectScene = (name:string) => reportAction(async () => { await multiSoftwareService.sendPrismCommand('SetCurrentProgramScene',{sceneName:name});const state=await multiSoftwareService.getPrismState();if(state.activeScene!==name)throw new Error('PRISM não confirmou a cena solicitada.');setPrismScenes(state.scenes);setPrismActiveScene(state.activeScene);setPrismIsStreaming(state.streaming);return {success:true,message:'Cena PRISM confirmada pela API OBS WebSocket.'}; });
 
   // Wirecast
 
