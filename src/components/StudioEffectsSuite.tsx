@@ -195,8 +195,9 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const [lumSaturation, setLumSaturation] = useState<number>(115);
   const [selectedLut, setSelectedLut] = useState<'none' | 'teal_orange' | 'vintage' | 'film_noir' | 'vivid' | 'clean_studio'>('teal_orange');
   const [selectedFilterSource, setSelectedFilterSource] = useState<string>('');
+  const [colorGradeEnabled, setColorGradeEnabled] = useState<boolean>(false);
 
-  const applyLutPreset = (lut: typeof selectedLut) => {
+  const applyLutPreset = async (lut: typeof selectedLut) => {
     setSelectedLut(lut);
     if (lut === 'teal_orange') {
       setLumTempKelvin(6200);
@@ -219,7 +220,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       setLumSaturation(105);
       triggerToast('Preset Clean Studio selecionado; enviando filtro ao OBS...');
     }
-    void applyColorGrade(lut).catch(error => triggerToast('Falha no filtro de cor OBS: ' + (error instanceof Error ? error.message : String(error))));
+    const applied = await applyColorGrade(lut);
+    if (applied) setColorGradeEnabled(true);
   };
 
   const applyInputOverlay = async (enabled: boolean, device = overlayDevice, port = inputOverlayPort) => applyLiveEffect({ inputOverlay: { enabled, device, port } }, enabled ? 'Fonte Input Overlay criada no OBS; aguardando conexão com o plugin.' : 'Input Overlay desativado nas cenas do OBS.');
@@ -238,9 +240,17 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
     return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Face Tracker', filterKind: 'face_tracker_filter', settings, enabled } }, enabled ? 'Face Tracker do OBS aplicado e confirmado em ' + sourceName + '.' : 'Face Tracker desativado e confirmado em ' + sourceName + '.');
   };
 
+  const colorTemperatureTint = (kelvin: number) => {
+    const t = Math.max(-1, Math.min(1, (kelvin - 5600) / 2400));
+    const red = Math.round(t > 0 ? 255 - 65 * t : 255);
+    const green = Math.round(255 - 24 * Math.abs(t));
+    const blue = Math.round(t < 0 ? 255 + 70 * t : 255);
+    return (red << 16) | (green << 8) | blue;
+  };
   const applyColorGrade = async (lut: typeof selectedLut) => {
     const sourceName = selectedFilterSource || sourceNames[0];
-    if (!sourceName) { triggerToast('Nenhuma fonte de vídeo encontrada na cena ativa.'); return; }
+    if (!sourceName) { triggerToast('Nenhuma fonte de vídeo encontrada na cena ativa.'); return false; }
+    const presetTemps: Record<typeof selectedLut, number> = { none: 5600, teal_orange: 6200, vintage: 5100, film_noir: 5600, vivid: 5600, clean_studio: 5600 };
     const presets: Record<typeof selectedLut, Record<string, number>> = {
       none: { gamma: 0, contrast: 0, brightness: 0, saturation: 0, hue_shift: 0, opacity: 1 },
       teal_orange: { gamma: 0, contrast: 0.25, brightness: 0.02, saturation: 0.25, hue_shift: -4, opacity: 1 },
@@ -249,7 +259,13 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       vivid: { gamma: 0, contrast: 0.08, brightness: 0.02, saturation: 0.35, hue_shift: 0, opacity: 1 },
       clean_studio: { gamma: 0, contrast: 0.12, brightness: 0.01, saturation: 0.05, hue_shift: 0, opacity: 1 },
     };
-    await applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Color Grade', filterKind: 'color_filter_v2', settings: presets[lut] } }, 'Correção de cor aplicada pelo filtro nativo do OBS em ' + sourceName + '.');
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Color Grade', filterKind: 'color_filter_v2', settings: { ...presets[lut], color_multiply: colorTemperatureTint(presetTemps[lut]), color_add: 0 } } }, 'Correção de cor aplicada pelo filtro nativo do OBS em ' + sourceName + '.');
+  };
+  const applyManualColorGrade = async (enabled: boolean, exposure = lumExposure, contrast = lumContrast, temperature = lumTempKelvin, saturation = lumSaturation) => {
+    const sourceName = selectedFilterSource || sourceNames[0];
+    if (!sourceName) { triggerToast('Selecione uma fonte de vídeo para aplicar Color Grade.'); return false; }
+    const settings = { gamma: 0, contrast: contrast / 50 * 2, brightness: exposure / 20, saturation: (saturation - 100) / 100, hue_shift: 0, opacity: 1, color_multiply: colorTemperatureTint(temperature), color_add: 0 };
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Color Grade', filterKind: 'color_filter_v2', settings, enabled } }, enabled ? 'Ajustes manuais de Color Grade aplicados e confirmados no OBS.' : 'Color Grade desativado e confirmado no OBS.');
   };
 
   // 9. 3D TRANSFORMS STATE
@@ -1208,7 +1224,7 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
                     min="-20"
                     max="20"
                     value={lumExposure}
-                    onChange={(e) => setLumExposure(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setLumExposure(value); if (colorGradeEnabled) void applyManualColorGrade(true, value, lumContrast, lumTempKelvin, lumSaturation); }}
                     className="w-full accent-purple-600"
                   />
                 </div>
@@ -1223,7 +1239,7 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
                     min="-50"
                     max="50"
                     value={lumContrast}
-                    onChange={(e) => setLumContrast(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setLumContrast(value); if (colorGradeEnabled) void applyManualColorGrade(true, lumExposure, value, lumTempKelvin, lumSaturation); }}
                     className="w-full accent-purple-600"
                   />
                 </div>
@@ -1239,7 +1255,7 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
                     max="8000"
                     step="100"
                     value={lumTempKelvin}
-                    onChange={(e) => setLumTempKelvin(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setLumTempKelvin(value); if (colorGradeEnabled) void applyManualColorGrade(true, lumExposure, lumContrast, value, lumSaturation); }}
                     className="w-full accent-purple-600"
                   />
                 </div>
@@ -1254,11 +1270,12 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
                     min="0"
                     max="200"
                     value={lumSaturation}
-                    onChange={(e) => setLumSaturation(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setLumSaturation(value); if (colorGradeEnabled) void applyManualColorGrade(true, lumExposure, lumContrast, lumTempKelvin, value); }}
                     className="w-full accent-purple-600"
                   />
                 </div>
               </div>
+              <button type="button" onClick={() => { const enabled = !colorGradeEnabled; void (enabled ? applyManualColorGrade(true) : applyManualColorGrade(false)).then(ok => { if (ok) setColorGradeEnabled(enabled); }); }} className="w-full rounded-lg bg-purple-700 text-white p-2 text-xs font-bold">{colorGradeEnabled ? 'Desativar Color Grade no OBS' : 'Aplicar Ajustes Manuais no OBS'}</button>
             </div>
           </div>
 
