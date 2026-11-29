@@ -25,9 +25,9 @@ export async function connectOAuth(provider:OAuthProvider,purpose='default'):Pro
   });
 }
 
-export function getOAuthStatus(provider:OAuthProvider){
-  return api<{connected:boolean;provider:OAuthProvider;profile?:OAuthProfile;expiresAt?:number;scope?:string;purpose?:string}>('/api/oauth/'+provider+'/status');
+export function getOAuthStatus(provider:OAuthProvider,purpose='default'){
+  return api<{connected:boolean;provider:OAuthProvider;profile?:OAuthProfile;expiresAt?:number;scope?:string;purpose?:string}>('/api/oauth/'+provider+'/status?purpose='+encodeURIComponent(purpose));
 }
-export function disconnectOAuth(provider:OAuthProvider){
-  return api<{connected:boolean;provider:OAuthProvider}>('/api/oauth/'+provider+'/disconnect',{method:'POST',body:'{}'});
+export function disconnectOAuth(provider:OAuthProvider,purpose='default'){
+  return api<{connected:boolean;provider:OAuthProvider}>('/api/oauth/'+provider+'/disconnect?purpose='+encodeURIComponent(purpose),{method:'POST',body:'{}'});
 }
