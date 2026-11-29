@@ -552,16 +552,16 @@ export default function App() {
       const unsupported = String(patch.requires || '');
       if (unsupported) throw new Error('Este efeito requer integração específica ainda não disponível: ' + unsupported + '. Nenhuma simulação foi aplicada.');
       const next = { ...studioVisualEffects, ...patch, type: 'studio' };
-      const sceneName = await obsService.getCurrentScene();
+      const scenes = await obsService.fetchScenes();
+      if (!scenes.length) throw new Error('OBS não retornou cenas para instalar o compositor visual.');
       const url = new URL('/obs-effects.html', window.location.origin);
       url.searchParams.set('payload', JSON.stringify(next));
-      await obsAdapter.addBrowserSource(sceneName, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080);
+      for (const scene of scenes) await obsAdapter.addBrowserSource(scene.name, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080);
       const actual = await obsService.getInputSettings('Hub - Efeitos Visuais');
       if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a configuração do compositor visual.');
-      const items = await obsService.getSceneItems(sceneName);
-      if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('A fonte de efeitos não está visível na cena ativa.');
+      for (const scene of scenes) { const items = await obsService.getSceneItems(scene.name); if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('OBS não confirmou o compositor visível na cena ' + scene.name + '.'); }
       setStudioVisualEffects(next);
-      setStatusMessage({ text: 'Efeito visual aplicado e confirmado na Browser Source da cena ' + sceneName + '.', color: '#16a34a' });
+      setStatusMessage({ text: 'Efeito visual aplicado e confirmado nas ' + scenes.length + ' cenas do OBS.', color: '#16a34a' });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       setStatusMessage({ text: 'Efeito não aplicado à transmissão: ' + message, color: '#dc2626' });
@@ -572,16 +572,16 @@ export default function App() {
   const handleUpdateTicker = async (text: string, isBlinking: boolean, color: string, speed: string, badge?: string, textEffect?: string, boxEffect?: string) => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
-      const sceneName = await obsService.getCurrentScene();
+      const scenes = await obsService.fetchScenes();
+      if (!scenes.length) throw new Error('OBS não retornou cenas para aplicar o letreiro.');
       const payload = { type: 'ticker', text, badge: badge || '', color, speed, blinking: isBlinking, textEffect: textEffect || 'none', boxEffect: boxEffect || 'minimal_dark' };
       const url = new URL('/obs-effects.html', window.location.origin);
       url.searchParams.set('payload', JSON.stringify(payload));
-      await obsAdapter.addBrowserSource(sceneName, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080);
+      for (const scene of scenes) await obsAdapter.addBrowserSource(scene.name, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080);
       const actual = await obsService.getInputSettings('Hub - Efeitos Visuais');
       if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a URL do compositor de efeitos.');
-      const items = await obsService.getSceneItems(sceneName);
-      if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('A fonte de efeitos não está visível na cena ativa.');
-      setStatusMessage({ text: text ? 'Letreiro renderizado pela Browser Source do OBS e confirmado na cena ativa.' : 'Letreiro removido da Browser Source do OBS.', color: '#16a34a' });
+      for (const scene of scenes) { const items = await obsService.getSceneItems(scene.name); if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('Letreiro não confirmado na cena ' + scene.name + '.'); }
+      setStatusMessage({ text: text ? 'Letreiro renderizado e confirmado em todas as cenas do OBS.' : 'Letreiro removido e confirmado em todas as cenas do OBS.', color: '#16a34a' });
     } catch (err) { setStatusMessage({ text: 'Falha ao aplicar efeito visual no OBS: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); }
   };
 

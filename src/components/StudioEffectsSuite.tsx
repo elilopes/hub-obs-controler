@@ -118,22 +118,11 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   };
 
   // 2. FACE TRACKING STATE
-  const [faceTrackingEnabled, setFaceTrackingEnabled] = useState<boolean>(true);
+  const [faceTrackingEnabled, setFaceTrackingEnabled] = useState<boolean>(false);
   const [faceSensitivity, setFaceSensitivity] = useState<number>(70);
   const [faceSmoothness, setFaceSmoothness] = useState<number>(85);
   const [faceHeadroom, setFaceHeadroom] = useState<number>(20);
-  const [simulatedFaceCoords, setSimulatedFaceCoords] = useState<{ x: number; y: number }>({ x: 50, y: 45 });
-
-  useEffect(() => {
-    if (!faceTrackingEnabled) return;
-    const interval = setInterval(() => {
-      setSimulatedFaceCoords((prev) => ({
-        x: Math.max(30, Math.min(70, prev.x + (Math.random() - 0.5) * 6)),
-        y: Math.max(35, Math.min(60, prev.y + (Math.random() - 0.5) * 4)),
-      }));
-    }, 800);
-    return () => clearInterval(interval);
-  }, [faceTrackingEnabled]);
+  const simulatedFaceCoords = { x: 50, y: 45 };
 
   // 3. BACKGROUND REMOVAL (SEM PANO VERDE) STATE
   const [bgRemovalMode, setBgRemovalMode] = useState<'blur' | 'virtual_green' | 'studio' | 'cyberpunk'>('blur');
@@ -196,7 +185,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       if (!SpeechRecognition) { triggerToast('Legendas indisponíveis: este navegador não oferece Web Speech API.'); return; }
       try {
         await applyLiveEffect({ captionsEnabled: true, captionText: '', captionStyle }, 'Fonte de legendas criada no OBS; aguardando transcrição.');
-        const recognition = new SpeechRecognition(); recognition.lang = 'pt-BR'; recognition.continuous = true; recognition.interimResults = true;
+        const recognition = new SpeechRecognition(); recognition.lang = 'pt-BR'; recognition.continuous = true; recognition.interimResults = false;
         recognition.onresult = (event: any) => { const transcript = Array.from(event.results).map((res: any) => res[0].transcript).join(''); if (transcript) { setLiveCaptionText(transcript); void applyLiveEffect({ captionsEnabled: true, captionText: transcript, captionStyle }, 'Legenda sincronizada na transmissão.'); } };
         recognition.onerror = (event: any) => { setCaptionsActive(false); triggerToast('Reconhecimento de voz interrompido: ' + String(event.error || 'erro desconhecido')); };
         recognition.start(); speechRecognitionRef.current = recognition; setCaptionsActive(true);
@@ -541,10 +530,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                   <input
                     type="checkbox"
                     checked={faceTrackingEnabled}
-                    onChange={(e) => {
-                      setFaceTrackingEnabled(e.target.checked);
-                      triggerToast(e.target.checked ? '🎯 Face Tracking ATIVADO! Câmera centrada no rosto.' : 'Face Tracking pausado.');
-                    }}
+                    onChange={(e) => { if (e.target.checked) void applyLiveEffect({ requires: 'plugin de face tracking compatível com OBS, com API de configuração documentada' }, 'Face Tracking ativado no OBS.'); else setFaceTrackingEnabled(false); }}
                     className="sr-only peer"
                   />
                   <div className="w-11 h-6 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
@@ -656,8 +642,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     <button
                       key={mode.id}
                       onClick={() => {
-                        setBgRemovalMode(mode.id as any);
-                        triggerToast(`Modo de fundo alterado para: ${mode.label}`);
+                        void applyLiveEffect({ requires: 'plugin OBS Background Removal com modelo de segmentação instalado e configurado' }, 'Remoção de fundo aplicada no OBS.');
                       }}
                       className={`p-2.5 rounded-xl border text-left transition ${
                         bgRemovalMode === mode.id
@@ -734,7 +719,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
 
               <div className="flex gap-2">
                 <button
-                  onClick={() => setOverlayDevice('keyboard_mouse')}
+                  onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com captura global de teclado/mouse' }, 'Input Overlay ativado no OBS.')}
                   className={`flex-1 p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 ${
                     overlayDevice === 'keyboard_mouse'
                       ? 'bg-indigo-600 text-white border-indigo-600'
@@ -746,7 +731,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 </button>
 
                 <button
-                  onClick={() => setOverlayDevice('gamepad')}
+                  onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com suporte a gamepad' }, 'Input Overlay ativado no OBS.')}
                   className={`flex-1 p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-2 ${
                     overlayDevice === 'gamepad'
                       ? 'bg-indigo-600 text-white border-indigo-600'
@@ -900,6 +885,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                   />
                 </div>
               </div>
+              <button type="button" onClick={() => void applyLiveEffect({ requires: 'plugin OBS Shader Filter/StreamFX com filtro de stroke, glow e shadow' }, 'Stroke/Glow/Shadow aplicado no OBS.')} className="w-full rounded-lg bg-blue-700 text-white p-2 text-xs font-bold">Aplicar Stroke / Glow / Shadow no OBS</button>
             </div>
           </div>
 
@@ -1279,6 +1265,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
           </div>
 
           <div className="lg:col-span-6">
+            <button type="button" onClick={() => void applyLiveEffect({ requires: 'plugin de transformação 3D para OBS, como StreamFX, instalado e com filtro 3D disponível' }, 'Transformação 3D aplicada no OBS.')} className="w-full rounded-lg bg-cyan-700 text-white p-2 text-xs font-bold mb-3">Aplicar Transformação 3D no OBS</button>
             <div 
               className="relative aspect-video bg-slate-950 rounded-xl overflow-hidden border border-slate-800 flex items-center justify-center p-6"
               style={{ perspective: `${perspective}px` }}
