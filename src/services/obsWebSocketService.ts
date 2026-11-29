@@ -48,6 +48,9 @@ export class OBSWebSocketService {
       this.isConnected = true;
       this.isConnecting = false;
       await this.fetchScenes();
+      const [streamStatus, recordStatus] = await Promise.all([this.obs!.call('GetStreamStatus'), this.obs!.call('GetRecordStatus')]);
+      this.onStreamStateChange?.(streamStatus.outputActive);
+      this.onRecordStateChange?.(recordStatus.outputActive);
       this.startStatsPolling();
       this.onConnectionStateChange?.(true);
       return { version: response.obsWebSocketVersion ?? 'unknown', wsVersion: response.negotiatedRpcVersion == null ? 'unknown' : String(response.negotiatedRpcVersion) };
