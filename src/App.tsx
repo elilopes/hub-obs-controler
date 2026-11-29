@@ -156,6 +156,7 @@ export default function App() {
 
   // Status Message Feedback
   const [studioVisualEffects, setStudioVisualEffects] = useState<Record<string, unknown>>({ type: 'studio', confetti: false, snow: false, fireworks: false, disco: false, applause: false, dskEnabled: false, captionsEnabled: false });
+  const [maskOriginalTransforms, setMaskOriginalTransforms] = useState<Record<string, Record<string, unknown>>>({});
 
   const [statusMessage, setStatusMessage] = useState<{ text: string; color: string }>({
     text: 'OBS desconectado — conecte ao serviço para habilitar comandos reais.',
@@ -544,9 +545,37 @@ export default function App() {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
       const sourceFilter = patch.sourceFilter as { sourceName: string; filterName: string; filterKind: string; settings: Record<string, unknown>; enabled?: boolean } | undefined;
+      const sceneTransform = patch.sceneItemTransform as { sourceName: string; positionXPercent: number; positionYPercent: number; scaleFactor: number; restore?: boolean } | undefined;
+      let transformRollback: { sceneName: string; sceneItemId: number; transform: Record<string, unknown> } | undefined;
+      let transformOperation: { key: string; original: Record<string, unknown>; restore: boolean; hadOriginal: boolean } | undefined;
+      if (sceneTransform) {
+        const sceneName = await obsService.getCurrentScene();
+        const item = (await obsService.getSceneItems(sceneName)).find(entry => entry.sourceName === sceneTransform.sourceName);
+        if (!item) throw new Error('A fonte ' + sceneTransform.sourceName + ' não está na cena ativa.');
+        const current = await obsService.getSceneItemTransform(sceneName, item.sceneItemId);
+        transformRollback = { sceneName, sceneItemId: item.sceneItemId, transform: current };
+        const key = sceneName + '::' + sceneTransform.sourceName;
+        const hadOriginal = Boolean(maskOriginalTransforms[key]);
+        const original = maskOriginalTransforms[key] || current;
+        let target = original;
+        if (!sceneTransform.restore) {
+          const video = await obsService.getVideoSettings();
+          target = { ...original, positionX: video.baseWidth * sceneTransform.positionXPercent / 100, positionY: video.baseHeight * sceneTransform.positionYPercent / 100, scaleX: Number(original.scaleX || 1) * sceneTransform.scaleFactor, scaleY: Number(original.scaleY || 1) * sceneTransform.scaleFactor };
+        }
+        try { await obsService.setSceneItemTransform(sceneName, item.sceneItemId, target); }
+        catch (transformError) { try { await obsService.setSceneItemTransform(sceneName, item.sceneItemId, current); } catch {} throw transformError; }
+        transformOperation = { key, original, restore: Boolean(sceneTransform.restore), hadOriginal };
+      }
       if (sourceFilter) {
-        await obsService.upsertSourceFilter(sourceFilter.sourceName, sourceFilter.filterName, sourceFilter.filterKind, sourceFilter.settings, sourceFilter.enabled !== false);
-        setStatusMessage({ text: 'Filtro de cor aplicado e verificado na fonte ' + sourceFilter.sourceName + '.', color: '#16a34a' });
+        try { await obsService.upsertSourceFilter(sourceFilter.sourceName, sourceFilter.filterName, sourceFilter.filterKind, sourceFilter.settings, sourceFilter.enabled !== false); }
+        catch (filterError) { if (transformRollback) await obsService.setSceneItemTransform(transformRollback.sceneName, transformRollback.sceneItemId, transformRollback.transform); throw filterError; }
+        if (transformOperation) setMaskOriginalTransforms(previous => { const next = { ...previous }; if (transformOperation!.restore) delete next[transformOperation!.key]; else if (!transformOperation!.hadOriginal) next[transformOperation!.key] = transformOperation!.original; return next; });
+        setStatusMessage({ text: (sceneTransform ? 'Máscara e posição aplicadas e verificadas em ' : 'Filtro OBS aplicado e verificado em ') + sourceFilter.sourceName + '.', color: '#16a34a' });
+        return;
+      }
+      if (sceneTransform) {
+        if (transformOperation) setMaskOriginalTransforms(previous => { const next = { ...previous }; if (transformOperation!.restore) delete next[transformOperation!.key]; else if (!transformOperation!.hadOriginal) next[transformOperation!.key] = transformOperation!.original; return next; });
+        setStatusMessage({ text: 'Posição e escala da fonte aplicadas e verificadas no OBS.', color: '#16a34a' });
         return;
       }
       const unsupported = String(patch.requires || '');

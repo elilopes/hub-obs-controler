@@ -322,6 +322,20 @@ export class OBSWebSocketService {
       return {sceneItemId:item.sceneItemId,sourceName:item.sourceName,sceneItemEnabled:item.sceneItemEnabled};
     });
   }
+  public async getSceneItemTransform(sceneName:string,sceneItemId:number):Promise<Record<string,unknown>> {
+    const result=await this.requireConnection().call('GetSceneItemTransform',{sceneName,sceneItemId});
+    if(!result.sceneItemTransform||typeof result.sceneItemTransform!=='object')throw new Error('OBS não retornou a transformação da fonte '+sceneItemId+'.');
+    return result.sceneItemTransform as Record<string,unknown>;
+  }
+  public async setSceneItemTransform(sceneName:string,sceneItemId:number,sceneItemTransform:Record<string,unknown>):Promise<void> {
+    await this.requireConnection().call('SetSceneItemTransform',{sceneName,sceneItemId,sceneItemTransform:sceneItemTransform as any});
+    const actual=await this.getSceneItemTransform(sceneName,sceneItemId);
+    for(const [key,value] of Object.entries(sceneItemTransform)){
+      const received=actual[key];
+      const matches=typeof value==='number'&&typeof received==='number'?Math.abs(received-value)<=0.01:JSON.stringify(received)===JSON.stringify(value);
+      if(!matches)throw new Error('OBS não confirmou a transformação '+key+' da fonte '+sceneItemId+'.');
+    }
+  }
   public async setSceneItemEnabled(sceneName:string,sceneItemId:number,enabled:boolean):Promise<void>{
     await this.requireConnection().call('SetSceneItemEnabled',{sceneName,sceneItemId,sceneItemEnabled:enabled});
     const items=await this.getSceneItems(sceneName);

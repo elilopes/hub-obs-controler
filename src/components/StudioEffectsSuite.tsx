@@ -61,6 +61,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const [maskPosX, setMaskPosX] = useState<number>(80);
   const [maskPosY, setMaskPosY] = useState<number>(75);
   const [maskScale, setMaskScale] = useState<number>(100);
+  const [maskEnabled, setMaskEnabled] = useState<boolean>(false);
   const [isDraggingMask, setIsDraggingMask] = useState<boolean>(false);
   const maskCanvasRef = useRef<HTMLDivElement | null>(null);
 
@@ -94,7 +95,9 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       try {
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch (_) {}
-      triggerToast(`Máscara posicionada com sucesso: X=${maskPosX}% Y=${maskPosY}%`);
+      e.stopPropagation();
+      if (maskEnabled) void applyAdvancedMask(true, maskShape, maskScale, maskPosX, maskPosY, maskCornerRadius);
+      else triggerToast('Prévia local ajustada. Aplique a máscara para enviá-la ao OBS.');
     }
   };
 
@@ -113,7 +116,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const handleCanvasPointerUp = () => {
     if (isDraggingMask) {
       setIsDraggingMask(false);
-      triggerToast(`Máscara posicionada com sucesso: X=${maskPosX}% Y=${maskPosY}%`);
+      if (maskEnabled) void applyAdvancedMask(true, maskShape, maskScale, maskPosX, maskPosY, maskCornerRadius);
+      else triggerToast('Prévia local ajustada. Aplique a máscara para enviá-la ao OBS.');
     }
   };
 
@@ -289,6 +293,21 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
     return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Stroke Glow Shadow', filterKind: 'shader_filter', settings, enabled } }, enabled ? 'Shader Filter Stroke/Glow/Shadow aplicado e confirmado em ' + sourceName + '.' : 'Shader Filter Stroke/Glow/Shadow desativado em ' + sourceName + '.');
   };
 
+  const applyAdvancedMask = async (enabled: boolean, shape = maskShape, scale = maskScale, x = maskPosX, y = maskPosY, corner = maskCornerRadius) => {
+    const sourceName = selectedFilterSource || sourceNames[0];
+    if (!sourceName) { triggerToast('Selecione uma fonte de vídeo da cena ativa para aplicar a máscara.'); return false; }
+    const shapeCode = shape === 'circle'
+      ? 'float d = length(p); float coverage = 1.0 - smoothstep(1.0 - feather, 1.0 + feather, d);'
+      : shape === 'squircle'
+        ? 'float exponent = '+(2 + corner / 100 * 6).toFixed(2)+'; float d = pow(abs(p.x), exponent) + pow(abs(p.y), exponent); float coverage = 1.0 - smoothstep(1.0 - feather, 1.0 + feather, d);'
+        : shape === 'hexagon'
+          ? 'float d = max(abs(p.y), abs(p.x) * 0.8660254 + abs(p.y) * 0.5); float coverage = 1.0 - smoothstep(1.0 - feather, 1.0 + feather, d);'
+          : 'float heart = pow(p.x * p.x + p.y * p.y - 1.0, 3.0) - p.x * p.x * pow(p.y, 3.0); float coverage = 1.0 - smoothstep(-feather, feather, heart);';
+    const shader = ['float4 mainImage(VertData v_in) : TARGET','{','  float4 color = image.Sample(textureSampler, v_in.uv);','  float2 p = v_in.uv - float2(0.5, 0.5);','  p.x *= uv_size.x / max(uv_size.y, 1.0);','  p /= 0.5;','  float feather = 0.015;', '  '+shapeCode,'  color.a *= saturate(coverage);','  return color;','}'].join('\n');
+    const settings = { from_file: false, shader_text: shader, expand_left: 0, expand_right: 0, expand_top: 0, expand_bottom: 0, override_entire_effect: false };
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Advanced Mask', filterKind: 'shader_filter', settings, enabled }, sceneItemTransform: { sourceName, positionXPercent: x, positionYPercent: y, scaleFactor: scale / 100, restore: !enabled } }, enabled ? 'Máscara aplicada ao vídeo e posição da fonte confirmada pelo OBS.' : 'Máscara desativada e transformação original da fonte restaurada pelo OBS.');
+  };
+
   const toolTabs = [
     { id: 'masks', label: 'Advanced Masks', icon: <Heart className="w-4 h-4" /> },
     { id: 'facetrack', label: 'Face Tracking', icon: <Camera className="w-4 h-4" /> },
@@ -379,8 +398,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     <button
                       key={shape.id}
                       onClick={() => {
-                        setMaskShape(shape.id as any);
-                        triggerToast(`Máscara alterada para formato: ${shape.label}`);
+                        const nextShape = shape.id as any; setMaskShape(nextShape);
+                        if (maskEnabled) void applyAdvancedMask(true, nextShape, maskScale, maskPosX, maskPosY, maskCornerRadius);
                       }}
                       className={`p-2.5 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 transition ${
                         maskShape === shape.id
@@ -407,7 +426,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="10"
                     max="90"
                     value={maskPosX}
-                    onChange={(e) => setMaskPosX(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setMaskPosX(value); if (maskEnabled) void applyAdvancedMask(true, maskShape, maskScale, value, maskPosY, maskCornerRadius); }}
                     className="w-full accent-purple-600"
                   />
                 </div>
@@ -422,7 +441,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="10"
                     max="90"
                     value={maskPosY}
-                    onChange={(e) => setMaskPosY(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setMaskPosY(value); if (maskEnabled) void applyAdvancedMask(true, maskShape, maskScale, maskPosX, value, maskCornerRadius); }}
                     className="w-full accent-purple-600"
                   />
                 </div>
@@ -440,7 +459,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="50"
                     max="150"
                     value={maskScale}
-                    onChange={(e) => setMaskScale(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setMaskScale(value); if (maskEnabled) void applyAdvancedMask(true, maskShape, value, maskPosX, maskPosY, maskCornerRadius); }}
                     className="w-full accent-purple-600"
                   />
                 </div>
@@ -455,20 +474,13 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="0"
                     max="64"
                     value={maskCornerRadius}
-                    onChange={(e) => setMaskCornerRadius(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setMaskCornerRadius(value); if (maskEnabled) void applyAdvancedMask(true, maskShape, maskScale, maskPosX, maskPosY, value); }}
                     className="w-full accent-purple-600"
                   />
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => void applyLiveEffect({ requires: 'filtro de máscara de imagem no OBS e seleção explícita da fonte de webcam' }, 'Máscara aplicada pelo OBS.')}
-                className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"
-              >
-                <Check className="w-4 h-4" />
-                <span>Aplicar Máscara na Webcam OBS</span>
-              </button>
+              <div className="space-y-2"><label className="text-xs font-bold text-slate-700">Fonte de vídeo que receberá a máscara</label><select value={selectedFilterSource || sourceNames[0] || ''} onChange={(e) => setSelectedFilterSource(e.target.value)} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"><option value="">Selecione uma fonte da cena ativa</option>{sourceNames.map(name => <option key={name} value={name}>{name}</option>)}</select><button type="button" onClick={() => { const enabled = !maskEnabled; void applyAdvancedMask(enabled).then(ok => { if (ok) setMaskEnabled(enabled); }); }} className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"><Check className="w-4 h-4" /><span>{maskEnabled ? 'Desativar Máscara no OBS' : 'Aplicar Máscara na Fonte OBS'}</span></button><p className="text-[10px] text-slate-500">Requer o plugin exeldro/obs-shaderfilter. A forma é aplicada como filtro de vídeo real; posição e escala são confirmadas via transformação da cena.</p></div>
             </div>
           </div>
 
