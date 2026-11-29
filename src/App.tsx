@@ -256,12 +256,13 @@ export default function App() {
         const res = await obsService.connect(profile.host, profile.port, profile.password);
         const pluginChecks = await Promise.allSettled([
           obsService.verifyMultiRtmpPlugin(),
-          obsService.verifyVendorInstalled('aitum-vertical-canvas'),
+          obsService.verifyAitumVerticalCanvas(1080,1920),
         ]);
         setObsPluginStatus({
           multiRtmp: pluginChecks[0].status === 'fulfilled' ? 'installed' : 'missing',
           aitum: pluginChecks[1].status === 'fulfilled' ? 'installed' : 'missing',
         });
+        if(pluginChecks[1].status==='fulfilled')setAitumStreaming(pluginChecks[1].value.streaming);
         if(pluginChecks[0].status==='fulfilled'){
           const outputs=await obsService.getMultiRtmpOutputStatuses();
           setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:item.server||'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
