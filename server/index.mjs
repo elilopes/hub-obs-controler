@@ -119,6 +119,12 @@ function safeEqual(a,b) {
   const x=Buffer.from(String(a)); const y=Buffer.from(String(b));
   return x.length===y.length && timingSafeEqual(x,y);
 }
+function scopesFor(provider,purpose) {
+  if(provider==='google') return purpose==='meet'
+    ? ['openid','email','profile','https://www.googleapis.com/auth/meetings.space.readonly','https://www.googleapis.com/auth/meetings.space.created']
+    : ['openid','email','profile','https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.force-ssl'];
+  return providers[provider].scopes;
+}
 function requiredScopes(provider,purpose) {
   if(provider==='google') return purpose==='meet'
     ? ['openid','https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/userinfo.profile','https://www.googleapis.com/auth/meetings.space.readonly','https://www.googleapis.com/auth/meetings.space.created']
@@ -168,7 +174,7 @@ async function handleOAuth(req,res,url) {
       auth.searchParams.set('client_id',config.clientId);
       auth.searchParams.set('redirect_uri',redirectUri);
       auth.searchParams.set('response_type','code');
-      auth.searchParams.set('scope',config.scopes.join(' '));
+      auth.searchParams.set('scope',scopesFor(provider,purpose).join(' '));
       auth.searchParams.set('state',state);
       auth.searchParams.set('code_challenge',pkceChallenge(verifier));
       auth.searchParams.set('code_challenge_method','S256');
