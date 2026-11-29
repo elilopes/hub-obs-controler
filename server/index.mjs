@@ -1,7 +1,7 @@
 import http from 'node:http';
 import dgram from 'node:dgram';
 import { randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
-import { readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
+import { readFile, stat, writeFile, mkdir, rename, chmod } from 'node:fs/promises';
 import { extname, join, normalize, relative, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
