@@ -479,7 +479,7 @@ export default function App() {
 
   const handlePTZControl = async (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => {
     try { if(obsConfig.mode!=='direct')throw new Error('PTZ bloqueado em Simulação.');await sendPTZCommand(action);if(action!=='reset'){await new Promise(resolve=>window.setTimeout(resolve,250));await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}setStatusMessage({text:'Câmera PTZ confirmou o movimento '+action+' e a parada.',color:'#16a34a'}); }
-    catch(err){setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
+    catch(err){if(action!=='reset'){try{await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}catch(stopError){console.error('Parada de emergência PTZ não confirmada:',stopError);}}setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
   const handleUpdateTicker = async (text: string, _isBlinking: boolean, _color: string, _speed: string, badge?: string) => {
