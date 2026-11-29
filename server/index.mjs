@@ -44,17 +44,22 @@ function encryptionKey() {
   if(!/^[a-f0-9]{64}$/i.test(raw)) throw new Error('Defina OAUTH_TOKEN_ENCRYPTION_KEY com 64 caracteres hexadecimais (32 bytes).');
   return Buffer.from(raw,'hex');
 }
-async function persistSessions() {
-  const key=encryptionKey();
-  const serializable=[...sessions.entries()].map(([id,session])=>[id,{createdAt:session.createdAt,tokens:[...session.tokens.entries()]}]);
-  const iv=randomBytes(12);
-  const cipher=createCipheriv('aes-256-gcm',key,iv);
-  const encrypted=Buffer.concat([cipher.update(JSON.stringify(serializable),'utf8'),cipher.final()]);
-  const envelope=JSON.stringify({version:1,iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),data:encrypted.toString('base64')});
-  await mkdir(dirname(OAUTH_STORE_PATH),{recursive:true});
-  const temp=OAUTH_STORE_PATH+'.tmp';
-  await writeFile(temp,envelope,{mode:0o600});
-  await rename(temp,OAUTH_STORE_PATH);
+let persistQueue=Promise.resolve();
+function persistSessions() {
+  const snapshot=[...sessions.entries()].map(([id,session])=>[id,{createdAt:session.createdAt,tokens:[...session.tokens.entries()]}]);
+  const operation=async()=>{
+    const key=encryptionKey();
+    const iv=randomBytes(12);
+    const cipher=createCipheriv('aes-256-gcm',key,iv);
+    const encrypted=Buffer.concat([cipher.update(JSON.stringify(snapshot),'utf8'),cipher.final()]);
+    const envelope=JSON.stringify({version:1,iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),data:encrypted.toString('base64')});
+    await mkdir(dirname(OAUTH_STORE_PATH),{recursive:true});
+    const temp=OAUTH_STORE_PATH+'.'+randomBytes(6).toString('hex')+'.tmp';
+    await writeFile(temp,envelope,{mode:0o600});
+    await rename(temp,OAUTH_STORE_PATH);
+  };
+  persistQueue=persistQueue.then(operation,operation);
+  return persistQueue;
 }
 async function loadSessions() {
   let raw;
