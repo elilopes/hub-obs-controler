@@ -130,6 +130,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
 
   // 3. BACKGROUND REMOVAL (SEM PANO VERDE) STATE
   const [bgRemovalMode, setBgRemovalMode] = useState<'blur' | 'virtual_green' | 'studio' | 'cyberpunk'>('blur');
+  const [bgRemovalEnabled, setBgRemovalEnabled] = useState<boolean>(false);
   const [blurIntensity, setBlurIntensity] = useState<number>(18);
   const [edgeThreshold, setEdgeThreshold] = useState<number>(85);
 
@@ -217,6 +218,13 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       triggerToast('Preset Clean Studio selecionado; enviando filtro ao OBS...');
     }
     void applyColorGrade(lut).catch(error => triggerToast('Falha no filtro de cor OBS: ' + (error instanceof Error ? error.message : String(error))));
+  };
+
+  const applyBackgroundRemoval = async (enabled: boolean, mode = bgRemovalMode, blur = blurIntensity) => {
+    const sourceName = selectedFilterSource || sourceNames[0];
+    if (!sourceName) { triggerToast('Selecione uma fonte de webcam/vídeo para remover o fundo.'); return false; }
+    const settings = { v2_PipelineId: 0, v2_BlurBg: mode === 'blur', v2_BlurBg_Factor: Math.max(0, Math.min(20, blur / 2)), v2_BlurBg_FocusRatio: 0 };
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Background Removal', filterKind: 'background_removal', settings, enabled }, backgroundSource: { enabled: enabled && mode !== 'blur', theme: mode } }, enabled ? (mode === 'blur' ? 'Remoção de fundo com desfoque aplicada pelo plugin OBS.' : 'Recorte de fundo por IA e cenário virtual aplicados no OBS.') : 'Remoção de fundo desativada no OBS.');
   };
 
   const applyFaceTracker = async (enabled: boolean, sensitivity = faceSensitivity, smoothness = faceSmoothness) => {
@@ -680,8 +688,10 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 Remover Fundo Sem Ter o Pano Verde (IA Virtual)
               </h4>
               <p className="text-xs text-slate-600">
-                Segmentação inteligente do corpo do apresentador por rede neural, permitindo desfocar o fundo ou substituir por estúdios virtuais sem precisar de tecido verde.
+Integra o plugin OBS Background Removal (filtro `background_removal`, pipeline MediaPipe). Requer plugin e modelo/pipeline compatíveis instalados; o Hub verifica a criação e ativação do filtro e a Browser Source de fundo.
               </p>
+
+              <div className="space-y-1"><label className="text-xs font-bold text-slate-700">Fonte de webcam/vídeo</label><select value={selectedFilterSource || sourceNames[0] || ''} onChange={(e) => setSelectedFilterSource(e.target.value)} className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"><option value="">Selecione uma fonte da cena ativa</option>{sourceNames.map(name => <option key={name} value={name}>{name}</option>)}</select></div>
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1.5">Efeito de Fundo</label>
@@ -694,9 +704,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                   ].map((mode) => (
                     <button
                       key={mode.id}
-                      onClick={() => {
-                        void applyLiveEffect({ requires: 'plugin OBS Background Removal com modelo de segmentação instalado e configurado' }, 'Remoção de fundo aplicada no OBS.');
-                      }}
+                      onClick={() => { const modeId = mode.id as any; setBgRemovalMode(modeId); void applyBackgroundRemoval(true, modeId).then(ok => { if (ok) setBgRemovalEnabled(true); }); }}
                       className={`p-2.5 rounded-xl border text-left transition ${
                         bgRemovalMode === mode.id
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
@@ -720,10 +728,11 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                   min="4"
                   max="40"
                   value={blurIntensity}
-                  onChange={(e) => setBlurIntensity(Number(e.target.value))}
+                  onChange={(e) => { const value = Number(e.target.value); setBlurIntensity(value); if (bgRemovalEnabled) void applyBackgroundRemoval(true, bgRemovalMode, value); }}
                   className="w-full accent-emerald-600"
                 />
               </div>
+              <button type="button" onClick={() => { const enabled = !bgRemovalEnabled; void applyBackgroundRemoval(enabled).then(ok => { if (ok) setBgRemovalEnabled(enabled); }); }} className="w-full mt-3 rounded-lg bg-emerald-700 text-white p-2 text-xs font-bold">{bgRemovalEnabled ? 'Desativar Remoção de Fundo no OBS' : 'Aplicar Remoção de Fundo no OBS'}</button>
             </div>
           </div>
 
@@ -749,8 +758,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 <span className="w-12 h-12 rounded-full bg-emerald-500/80 flex items-center justify-center mx-auto mb-2 shadow-lg">
                   <Camera className="w-6 h-6 text-white" />
                 </span>
-                <span className="font-bold text-xs block">Prévia de recorte — IA não conectada</span>
-                <span className="text-[10px] text-emerald-300">Processamento de fundo não aplicado</span>
+                <span className="font-bold text-xs block">Prévia local da composição</span>
+                <span className="text-[10px] text-emerald-300">A transmissão usa o filtro e a fonte de fundo do OBS</span>
               </div>
             </div>
           </div>
