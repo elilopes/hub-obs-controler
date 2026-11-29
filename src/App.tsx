@@ -316,7 +316,7 @@ export default function App() {
       }
     } else {
       // Demo profile does not represent a real OBS connection and cannot execute commands.
-      await obsService.disconnect();
+      try{await obsService.disconnect();}catch(error){reportHubError(error,'OBS · desconexão para modo demonstração','O OBS não encerrou a sessão de forma limpa; o Hub bloqueará os comandos reais no modo demonstração.');}
       setActiveProfile(profile);
       setObsConfig((prev) => ({ ...prev, mode:profile.mode,activeProfileId:profile.id,host:profile.host,port:profile.port,password:profile.password,connected: false, connecting: false, error: 'Perfil de demonstração: sem conexão com OBS.' }));
       setStatusMessage({ text: `Perfil de demonstração selecionado (${profile.name}); comandos reais permanecem desabilitados.`, color: '#d97706' });
@@ -368,11 +368,11 @@ export default function App() {
 
     // Auto-connect if initial active profile has autoConnect
     if (activeProfile.autoConnect && activeProfile.mode === 'direct') {
-      handleConnectProfile(activeProfile);
+      void handleConnectProfile(activeProfile).catch(error=>reportHubError(error,'OBS · conexão automática','A conexão automática não pôde ser concluída. Abra as configurações e tente conectar manualmente.'));
     }
 
     return () => {
-      obsService.disconnect();
+      void obsService.disconnect().catch(error=>reportHubError(error,'OBS · encerramento da aplicação','A conexão OBS não foi encerrada normalmente ao desmontar a interface.'));
     };
   }, [activeProfile, handleConnectProfile]);
 
