@@ -671,7 +671,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
               </div>
 
               <div className="absolute bottom-3 left-3 text-[11px] text-slate-400 bg-black/70 px-2 py-1 rounded">
-                Pan/Tilt Digital: X={simulatedFaceCoords.x.toFixed(0)}% | Y={simulatedFaceCoords.y.toFixed(0)}%
+                Plugin OBS controla o recorte; métricas não expostas pela API
               </div>
             </div>
           </div>
@@ -704,7 +704,7 @@ Integra o plugin OBS Background Removal (filtro `background_removal`, pipeline M
                   ].map((mode) => (
                     <button
                       key={mode.id}
-                      onClick={() => { const modeId = mode.id as any; setBgRemovalMode(modeId); void applyBackgroundRemoval(true, modeId).then(ok => { if (ok) setBgRemovalEnabled(true); }); }}
+                      onClick={() => { const modeId = mode.id as any; void applyBackgroundRemoval(true, modeId).then(ok => { if (ok) { setBgRemovalMode(modeId); setBgRemovalEnabled(true); } }); }}
                       className={`p-2.5 rounded-xl border text-left transition ${
                         bgRemovalMode === mode.id
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'

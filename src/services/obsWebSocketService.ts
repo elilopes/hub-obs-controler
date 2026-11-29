@@ -339,13 +339,13 @@ export class OBSWebSocketService {
   public async sendSourceToBottom(sceneName:string,sourceName:string):Promise<void> {
     const client=this.requireConnection();
     const current=await client.call('GetSceneItemList',{sceneName});
-    const item=current.sceneItems?.find((entry:any)=>entry.sourceName===sourceName);
+    const item=current.sceneItems?.find((entry:any)=>entry.sourceName===sourceName) as any;
     if(!item)throw new Error('Fonte '+sourceName+' não encontrada na cena '+sceneName+'.');
-    const targetIndex=current.sceneItems.length-1;
-    await client.call('SetSceneItemIndex',{sceneName,sceneItemId:item.sceneItemId,sceneItemIndex:targetIndex});
+    const targetIndex=Number(current.sceneItems.length-1);
+    await client.call('SetSceneItemIndex',{sceneName,sceneItemId:Number(item.sceneItemId),sceneItemIndex:targetIndex});
     const verified=await client.call('GetSceneItemList',{sceneName});
     const actual=verified.sceneItems?.find((entry:any)=>entry.sourceName===sourceName);
-    if(!actual||actual.sceneItemIndex!==targetIndex)throw new Error('OBS não confirmou a camada de fundo atrás das demais fontes na cena '+sceneName+'.');
+    if(!actual||Number(actual.sceneItemIndex)!==targetIndex)throw new Error('OBS não confirmou a camada de fundo atrás das demais fontes na cena '+sceneName+'.');
   }
   public async setSceneItemEnabled(sceneName:string,sceneItemId:number,enabled:boolean):Promise<void>{
     await this.requireConnection().call('SetSceneItemEnabled',{sceneName,sceneItemId,sceneItemEnabled:enabled});
