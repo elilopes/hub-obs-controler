@@ -469,7 +469,9 @@ export class OBSWebSocketService {
       let item=Array.isArray(sceneItems.sceneItems)?sceneItems.sceneItems.find((entry:any)=>entry.sourceName===sourceName):undefined;
       if(!item){
         const created=await client.call('CreateSceneItem',{sceneName,sourceName,sceneItemEnabled:true});
-        item={sceneItemId:created.sceneItemId,sceneItemEnabled:true,sourceName};
+        const createdItemId=Number(created.sceneItemId);
+        if(!Number.isInteger(createdItemId))throw new Error('OBS não retornou um identificador válido para a Browser Source criada.');
+        item={sceneItemId:createdItemId,sceneItemEnabled:true,sourceName};
       }else if(!item.sceneItemEnabled){
         await client.call('SetSceneItemEnabled',{sceneName,sceneItemId:item.sceneItemId,sceneItemEnabled:true});
       }
