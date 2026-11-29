@@ -237,6 +237,17 @@ export class OBSWebSocketService {
     return { version: version.version, width, height, streaming: Boolean(status.streaming), recording: Boolean(status.recording) };
   }
 
+  public async discoverVendorPlugin(vendorName:string):Promise<{status:'installed'|'missing'|'unavailable';detail:string}>{
+    try{
+      await this.verifyVendorInstalled(vendorName);
+      return {status:'installed',detail:'API do plugin respondeu ao teste de descoberta.'};
+    }catch(error){
+      const detail=error instanceof Error?error.message:String(error);
+      const missing=/vendor.{0,30}(not found|unknown|not registered)|unknown vendor|vendor not registered/i.test(detail);
+      return {status:missing?'missing':'unavailable',detail};
+    }
+  }
+
   public async verifyMultiRtmpPlugin(): Promise<boolean> { return this.verifyVendorInstalled('sorayuki.multi_rtmp'); }
 
   public async getMultiRtmpOutputStatuses(): Promise<Array<{ id: string; name: string; streaming: boolean; enabled:boolean; server?:string }>> {
