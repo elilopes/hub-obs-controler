@@ -1,4 +1,5 @@
 import OBSWebSocket from 'obs-websocket-js';
+import {reportHubError} from './errorReporting';
 
 export type BroadcastSoftwareId = 'vmix' | 'streamlabs' | 'prism' | 'wirecast' | 'meld' | 'streamerbot';
 export interface SoftwareConnectionConfig {
@@ -51,16 +52,20 @@ export class MultiSoftwareService {
   };
   private listeners = new Map<string,Array<(data:any)=>void>>();
   public subscribe(event:string,callback:(data:any)=>void){const list=this.listeners.get(event)||[];list.push(callback);this.listeners.set(event,list);return()=>this.listeners.set(event,(this.listeners.get(event)||[]).filter(cb=>cb!==callback));}
-  private notify(event:string,data:any){(this.listeners.get(event)||[]).forEach(cb=>cb(data));}
+  private notify(event:string,data:any){(this.listeners.get(event)||[]).forEach(cb=>{try{cb(data);}catch(error){reportHubError(error,'Multi-Software · listener','Um componente não conseguiu processar uma atualização de conexão.');}});}
   private update(id:BroadcastSoftwareId,patch:Partial<SoftwareConnectionConfig>){Object.assign(this.configs[id],patch);this.notify('configChange',{...this.configs[id]});}
   private assertConnected(id:BroadcastSoftwareId){const c=this.configs[id];if(!c.connected)throw new Error(`${c.name} não está conectado. Nenhum comando foi enviado.`);}
   private url(id:BroadcastSoftwareId){const c=this.configs[id];const host=c.host.includes('://')?c.host:`ws://${c.host}`;return `${host.replace(/\/$/,'')}:${c.port}`;}
   private httpUrl(id:BroadcastSoftwareId,path='/api/'){const c=this.configs[id];const protocol=c.host.startsWith('https://')?'https':'http';const host=c.host.replace(/^https?:\/\//,'').replace(/\/$/,'');return `${protocol}://${host}:${c.port}${path}`;}
   private async httpRequest(id:BroadcastSoftwareId,path:string,init:RequestInit={}):Promise<Response>{
     const controller=new AbortController();const timer=window.setTimeout(()=>controller.abort(),5000);
-    try{const response=await fetch(this.httpUrl(id,path),{...init,signal:controller.signal,mode:'cors'});if(!response.ok)throw new Error(`${this.configs[id].name} respondeu HTTP ${response.status}`);return response;}
-    catch(e){const msg=e instanceof Error?e.message:String(e);throw new Error(`Falha HTTP/CORS em ${this.configs[id].name}: ${msg}. A API local precisa aceitar CORS para a origem do Hub.`);}
-    finally{clearTimeout(timer);}
+    try{
+      let response:Response;
+      try{response=await fetch(this.httpUrl(id,path),{...init,signal:controller.signal,mode:'cors'});}
+      catch(e){if(controller.signal.aborted)throw new Error(`Tempo esgotado aguardando ${this.configs[id].name}. Verifique se o programa está aberto e se a porta está correta.`);throw new Error(`Não foi possível alcançar ${this.configs[id].name}. Verifique host, porta, firewall e CORS: ${e instanceof Error?e.message:String(e)}`);}
+      if(!response.ok)throw new Error(`${this.configs[id].name} respondeu HTTP ${response.status}. Verifique permissões e configuração da API local.`);
+      return response;
+    }finally{clearTimeout(timer);}
   }
   private waitSocket(ws:WebSocket,timeoutMs=5000):Promise<void>{return new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{cleanup();reject(new Error('Tempo esgotado ao conectar WebSocket.'));},timeoutMs);const cleanup=()=>{clearTimeout(timer);ws.removeEventListener('open',onOpen);ws.removeEventListener('error',onError);};const onOpen=()=>{cleanup();resolve();};const onError=()=>{cleanup();reject(new Error('WebSocket recusou a conexão ou não está acessível.'));};ws.addEventListener('open',onOpen,{once:true});ws.addEventListener('error',onError,{once:true});});}
   private attachRpcSocket(id:BroadcastSoftwareId,ws:WebSocket){
@@ -68,7 +73,7 @@ export class MultiSoftwareService {
     ws.onclose=()=>{this.update(id,{connected:false,connecting:false,error:'WebSocket encerrado pelo programa.'});this.rejectPending(id,new Error('Conexão encerrada pelo programa.'));};
     ws.onerror=()=>this.update(id,{error:'Erro de transporte WebSocket.'});
   }
-  private rejectPending(_id:BroadcastSoftwareId,error:Error){for(const [key,p] of this.pending){window.clearTimeout(p.timer);p.reject(error);this.pending.delete(key);}}
+  private rejectPending(id:BroadcastSoftwareId,error:Error){for(const [key,p] of this.pending){window.clearTimeout(p.timer);p.reject(error);this.pending.delete(key);}}
   private async rpc(id:BroadcastSoftwareId,payload:any,timeoutMs=5000):Promise<any>{
     if(!this.configs[id].connected&&!this.configs[id].connecting)throw new Error(`${this.configs[id].name} não está conectado.`);const ws=this.sockets.get(id);if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error(`Canal WebSocket de ${id} não está aberto.`);
     const requestId=String(payload.id??payload.requestId??Date.now());payload.id=requestId;

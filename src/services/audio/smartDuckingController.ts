@@ -1,4 +1,5 @@
 import { obsService } from '../obsWebSocketService';
+import {reportHubError} from '../errorReporting';
 
 export type DuckingConfig={voiceInput:string;musicInput:string;thresholdDb:number;duckDb:number;attackMs:number;releaseMs:number;enabled:boolean};
 export class SmartDuckingController {
@@ -64,7 +65,7 @@ export class SmartDuckingController {
         throw operationError;
       }
       this.ducked=duck;this.lastChange=Date.now();
-    }catch(error){console.error('Smart Ducking falhou; estado anterior preservado:',error);}
+    }catch(error){reportHubError(error,'Smart Ducking','O ajuste automático de volume falhou. O controlador tentou preservar/restaurar o ganho anterior; confira o volume da fonte de música no OBS.');}
     finally{this.busy=false;}
   }
 }

@@ -1,5 +1,6 @@
 import OBSWebSocket from 'obs-websocket-js';
 import { SceneItem, StreamStats, OBSSceneSource } from '../types';
+import {reportHubError} from './errorReporting';
 
 export class OBSWebSocketService {
   private obs: OBSWebSocket | null = null;
@@ -18,7 +19,7 @@ export class OBSWebSocketService {
   public subscribeInputVolumeMeters(listener:(levels:Array<{inputName:string;peakDb:number}>)=>void){this.inputMeterListeners.add(listener);return()=>this.inputMeterListeners.delete(listener);}
   private automationListeners=new Set<(event:{type:string;at:number;payload:Record<string,unknown>})=>void>();
   public subscribeAutomationEvents(listener:(event:{type:string;at:number;payload:Record<string,unknown>})=>void){this.automationListeners.add(listener);return()=>this.automationListeners.delete(listener);}
-  private emitAutomation(type:string,payload:Record<string,unknown>){for(const listener of this.automationListeners)listener({type,at:Date.now(),payload});}
+  private emitAutomation(type:string,payload:Record<string,unknown>){for(const listener of this.automationListeners){try{listener({type,at:Date.now(),payload});}catch(error){reportHubError(error,'Evento OBS','Um listener não conseguiu processar um evento OBS.');}}}
 
   constructor() { this.createClient(); }
 
@@ -38,8 +39,8 @@ export class OBSWebSocketService {
     });
     this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => { this.onStreamStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'stream.started':'stream.stopped',{}); });
     this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => { this.onRecordStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'recording.started':'recording.stopped',{}); });
-    this.obs.on('SceneListChanged', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
-    this.obs.on('SceneCreated', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
+    this.obs.on('SceneListChanged', () => { void this.fetchScenes().catch(error => reportHubError(error,'OBS · atualização de cenas','Não foi possível atualizar a lista de cenas. Os dados anteriores foram preservados.')); });
+    this.obs.on('SceneCreated', () => { void this.fetchScenes().catch(error => reportHubError(error,'OBS · nova cena','A nova cena foi criada, mas a lista não pôde ser atualizada.')); });
   }
 
   private requireConnection(): OBSWebSocket {
@@ -68,6 +69,11 @@ export class OBSWebSocketService {
     } catch (error) {
       this.isConnected = false;
       this.isConnecting = false;
+      this.stopStatsPolling();
+      const failedClient=this.obs;
+      this.obs=null;
+      try{await failedClient?.disconnect();}catch(cleanupError){reportHubError(cleanupError,'OBS · limpeza após falha','A conexão falhou e a limpeza do WebSocket também encontrou um erro.');}
+      this.createClient();
       const message = error instanceof Error ? error.message : String(error);
       this.onConnectionStateChange?.(false, message);
       throw error;
@@ -413,7 +419,7 @@ export class OBSWebSocketService {
         };
         this.onStatsUpdate?.(update);
       } catch (error) {
-        console.error('Falha ao consultar telemetria OBS; valores anteriores foram preservados:', error);
+        reportHubError(error,'OBS · telemetria','Não foi possível atualizar CPU, FPS ou estado da transmissão. Os últimos valores válidos foram preservados.');
       }
     }, 2000);
   }

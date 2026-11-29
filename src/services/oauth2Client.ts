@@ -12,7 +12,7 @@ async function api<T>(path:string,init:RequestInit={}):Promise<T>{
     const response=await fetch(path,{...init,credentials:'same-origin',headers,cache:'no-store',signal:controller.signal});
     const raw=await response.text();let data:any={};
     try{data=raw?JSON.parse(raw):{};}catch{throw new OAuthClientError('O servidor OAuth retornou uma resposta inválida. Tente novamente; se persistir, verifique os logs do servidor.',response.status,'invalid_response');}
-    if(!response.ok)throw new OAuthClientError(data.error||`Falha OAuth (HTTP ${response.status}).`,response.status,data.code);
+    if(!response.ok)throw new OAuthClientError(data.error||data.warning||`Falha OAuth (HTTP ${response.status}).`,response.status,data.code);
     return data as T;
   }catch(error){
     if(error instanceof OAuthClientError)throw error;

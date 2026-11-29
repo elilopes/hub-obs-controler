@@ -1,5 +1,6 @@
 import { obsService } from '../obsWebSocketService';
 import { AutomationRule } from '../../types';
+import {reportHubError} from '../errorReporting';
 
 export type StudioEvent={type:'stream_start'|'stream_stop'|'recording_start'|'media_ended'|'scene_changed'|'mic_silence';at:number;payload:Record<string,unknown>};
 export class EventAutomationService {
@@ -14,14 +15,14 @@ export class EventAutomationService {
   subscribe(listener:(event:StudioEvent)=>void){this.listeners.add(listener);return()=>this.listeners.delete(listener);}
   private dispatch(type:StudioEvent['type'],payload:Record<string,unknown>={}){
     const event:StudioEvent={type,at:Date.now(),payload};
-    for(const listener of this.listeners)listener(event);
+    for(const listener of this.listeners){try{listener(event);}catch(error){reportHubError(error,'Automação · listener','Um listener de automação falhou ao processar o evento.');}}
     for(const rule of this.rules.filter(item=>item.enabled&&item.condition===type)){
       const generation=this.generation;
       window.setTimeout(async()=>{
         try{
           if(generation!==this.generation||!this.rules.some(item=>item.id===rule.id&&item.enabled)||!obsService.getIsConnected())return;
           if(rule.targetScene){const before=await obsService.getCurrentScene();if(before===rule.targetScene)return;await obsService.setScene(rule.targetScene);const actual=await obsService.getCurrentScene();if(actual!==rule.targetScene)throw new Error('Cena de automação não confirmada.');}
-        }catch(error){console.error('Automação por evento real falhou:',error);}
+        }catch(error){reportHubError(error,'Automação por evento real','A regra não foi concluída. Verifique a conexão OBS e se a cena de destino ainda existe.');}
       },Math.max(0,rule.delayMs));
     }
   }
