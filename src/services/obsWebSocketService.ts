@@ -371,7 +371,7 @@ export class OBSWebSocketService {
     await this.requireConnection().call('SetSourceFilterEnabled',{sourceName,filterName,filterEnabled});
   }
   public async createBrowserSource(sceneName:string,sourceName:string,url:string,width=1920,height=1080):Promise<void>{
-    if(!/^https:\/\//i.test(url))throw new Error('A URL da fonte Browser precisa usar HTTPS.');
+    if(!/^https:\/\//i.test(url)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(url))throw new Error('A URL da fonte Browser precisa usar HTTPS (HTTP só é permitido em localhost).');
     const client=this.requireConnection();
     const list=await client.call('GetInputList');
     const exists=Array.isArray(list.inputs)&&list.inputs.some((input:any)=>input.inputName===sourceName);

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hub OBS Effects Renderer</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:Arial,Helvetica,sans-serif}
+#root{position:absolute;inset:0;display:flex;align-items:flex-end;padding:34px 54px}
+.ticker{width:100%;min-height:76px;display:flex;align-items:center;gap:22px;padding:16px 26px;border-radius:12px;background:rgba(8,13,27,.94);color:#fff;overflow:hidden;border:2px solid rgba(148,163,184,.55);box-shadow:0 8px 28px #0008}
+.badge{flex:none;padding:9px 14px;border-radius:6px;background:#dc2626;color:#fff;font-size:24px;font-weight:900;text-transform:uppercase}
+.track{min-width:0;flex:1;overflow:hidden;white-space:nowrap;font-size:34px;font-weight:900}
+.message{display:inline-block;white-space:nowrap}
+.neon{ text-shadow:0 0 7px currentColor,0 0 18px currentColor,0 0 30px currentColor}
+.gradient_gold{background:linear-gradient(90deg,#fff7c2,#facc15,#b45309);color:transparent;background-clip:text}
+.impact_news{text-transform:uppercase;letter-spacing:.08em;text-shadow:2px 2px #000}
+.cyber_glitch{text-shadow:3px 0 #00eaff,-3px 0 #ff176b}
+.shadow_3d{text-shadow:2px 2px #111,4px 4px #000}
+.strobe{animation:strobe .35s steps(2,start) infinite}
+@keyframes strobe{50%{opacity:.08}}
+@keyframes marquee{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
+.slow{animation:marquee 22s linear infinite}.medium{animation:marquee 14s linear infinite}.fast{animation:marquee 7s linear infinite}
+.breaking_news{background:linear-gradient(110deg,#991b1b,#111827);border-color:#ef4444}
+.cyberpunk{background:linear-gradient(110deg,#071827,#321044);border:2px solid #22d3ee;box-shadow:0 0 22px #06b6d4}
+.frosted_glass{background:rgba(20,30,48,.68);backdrop-filter:blur(18px);border:1px solid #ffffff88}
+.gamer_rgb{border:3px solid transparent;background:linear-gradient(#080d1b,#080d1b) padding-box,linear-gradient(90deg,#f05,#f90,#ff0,#0f8,#0af,#a0f,#f05) border-box;background-size:auto,300% 300%;animation:rgb 4s linear infinite}
+@keyframes rgb{to{background-position:0,300% 50%}}
+.floating_pill{border-radius:999px;background:rgba(15,23,42,.9);border:1px solid #94a3b8}
+.hazard_stripes{background:repeating-linear-gradient(135deg,#111827 0 16px,#ca8a04 16px 32px)}
+.vip_gold{background:linear-gradient(110deg,#29200a,#111827);border:2px solid #eab308;box-shadow:0 0 20px #eab30866}
+.minimal_dark{background:#080d1b;border:1px solid #64748b}
+.empty{display:none}
+</style>
+</head>
+<body><main id="root"></main>
+<script>
+(()=>{const root=document.getElementById('root');let data={};try{data=JSON.parse(new URLSearchParams(location.search).get('payload')||'{}')}catch(e){root.textContent='';return}
+if(data.type!=='ticker'||(!data.text&&!data.badge)){root.remove();return}
+const box=document.createElement('section');box.className='ticker '+(data.boxEffect||'minimal_dark');box.style.color=data.color||'#fff';
+if(data.badge){const badge=document.createElement('strong');badge.className='badge';badge.textContent=data.badge;box.appendChild(badge)}
+const track=document.createElement('div');track.className='track';const message=document.createElement('span');message.className='message '+(data.textEffect||'none')+(data.blinking?' strobe':'');message.textContent=data.text||'';message.style.color=data.color||'#fff';message.classList.add(['slow','medium','fast'].includes(data.speed)?data.speed:'medium');track.appendChild(message);box.appendChild(track);root.appendChild(box);
+})();
+</script></body></html>

@@ -538,15 +538,20 @@ export default function App() {
     catch(err){if(action!=='reset'&&action!=='focus_auto'){try{await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}catch(stopError){reportHubError(stopError,'PTZ · parada de emergência','O comando principal falhou e a parada de emergência também não foi confirmada. Interrompa o controle e verifique a câmera.');}}setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
-  const handleUpdateTicker = async (text: string, _isBlinking: boolean, _color: string, _speed: string, badge?: string) => {
+  const handleUpdateTicker = async (text: string, isBlinking: boolean, color: string, speed: string, badge?: string, textEffect?: string, boxEffect?: string) => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
-      const expected = badge ? badge+' '+text : text;
-      await obsService.setTextSource('Letreiro_Aviso', expected);
-      const actual = await obsService.getInputText('Letreiro_Aviso');
-      if (actual !== expected) throw new Error('OBS não confirmou o conteúdo atualizado do letreiro.');
-      setStatusMessage({ text: text ? 'Fonte de texto atualizada e verificada pelo OBS.' : 'Fonte de texto limpa e verificada pelo OBS.', color: '#16a34a' });
-    } catch (err) { setStatusMessage({ text: 'Falha ao atualizar letreiro: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); }
+      const sceneName = await obsService.getCurrentScene();
+      const payload = { type: 'ticker', text, badge: badge || '', color, speed, blinking: isBlinking, textEffect: textEffect || 'none', boxEffect: boxEffect || 'minimal_dark' };
+      const url = new URL('/obs-effects.html', window.location.origin);
+      url.searchParams.set('payload', JSON.stringify(payload));
+      await obsAdapter.addBrowserSource(sceneName, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080);
+      const actual = await obsService.getInputSettings('Hub - Efeitos Visuais');
+      if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a URL do compositor de efeitos.');
+      const items = await obsService.getSceneItems(sceneName);
+      if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('A fonte de efeitos não está visível na cena ativa.');
+      setStatusMessage({ text: text ? 'Letreiro renderizado pela Browser Source do OBS e confirmado na cena ativa.' : 'Letreiro removido da Browser Source do OBS.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: 'Falha ao aplicar efeito visual no OBS: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); }
   };
 
   const handleApplyCustomProfile = async (platform: string, server: string, key: string) => {
