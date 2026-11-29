@@ -182,7 +182,7 @@ function isPrivateIPv4(host){
 }
 let ptzSequence=0;
 async function handlePTZ(req,res,url){
-  const match=url.pathname.match(/^\\/api\\/ptz\\/(up|down|left|right|zoom_in|zoom_out|zoom_stop|stop|reset)$/);
+  const match=url.pathname.match(/^\/api\/ptz\/(up|down|left|right|zoom_in|zoom_out|zoom_stop|stop|reset)$/);
   if(!match||req.method!=='POST')return false;
   try{
     const origin=req.headers.origin;
