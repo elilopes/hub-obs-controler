@@ -568,7 +568,7 @@ export default function App() {
         catch (transformError) { try { await obsService.setSceneItemTransform(sceneName, item.sceneItemId, current); } catch {} throw transformError; }
         transformOperation = { key, original, restore: Boolean(sceneTransform.restore), hadOriginal };
       }
-      const backgroundSource = patch.backgroundSource as { enabled: boolean; theme: string } | undefined;
+      const backgroundSource = patch.backgroundSource as { enabled: boolean; theme: string; foregroundSourceName?: string } | undefined;
       if (sourceFilter) {
         try { await obsService.upsertSourceFilter(sourceFilter.sourceName, sourceFilter.filterName, sourceFilter.filterKind, sourceFilter.settings, sourceFilter.enabled !== false); }
         catch (filterError) { if (transformRollback) await obsService.setSceneItemTransform(transformRollback.sceneName, transformRollback.sceneItemId, transformRollback.transform); throw filterError; }
@@ -584,7 +584,8 @@ export default function App() {
             const item = items.find(entry => entry.sourceName === 'Hub - Virtual Background');
             if (!item) throw new Error('OBS não confirmou o fundo virtual na cena ' + scene.name + '.');
             if (!item.sceneItemEnabled) await obsService.setSceneItemEnabled(scene.name, item.sceneItemId, true);
-            await obsService.sendSourceToBottom(scene.name, 'Hub - Virtual Background');
+            if (backgroundSource.foregroundSourceName) await obsService.sendSourceBehindSource(scene.name, 'Hub - Virtual Background', backgroundSource.foregroundSourceName);
+            else await obsService.sendSourceToBottom(scene.name, 'Hub - Virtual Background');
           }
           const actual = await obsService.getInputSettings('Hub - Virtual Background');
           if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a URL do fundo virtual.');

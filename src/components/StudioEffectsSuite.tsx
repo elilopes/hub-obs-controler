@@ -224,7 +224,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
     const sourceName = selectedFilterSource || sourceNames[0];
     if (!sourceName) { triggerToast('Selecione uma fonte de webcam/vídeo para remover o fundo.'); return false; }
     const settings = { v2_PipelineId: 0, v2_BlurBg: mode === 'blur', v2_BlurBg_Factor: Math.max(0, Math.min(20, blur / 2)), v2_BlurBg_FocusRatio: 0 };
-    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Background Removal', filterKind: 'background_removal', settings, enabled }, backgroundSource: { enabled: enabled && mode !== 'blur', theme: mode } }, enabled ? (mode === 'blur' ? 'Remoção de fundo com desfoque aplicada pelo plugin OBS.' : 'Recorte de fundo por IA e cenário virtual aplicados no OBS.') : 'Remoção de fundo desativada no OBS.');
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Background Removal', filterKind: 'background_removal', settings, enabled }, backgroundSource: { enabled: enabled && mode !== 'blur', theme: mode, foregroundSourceName: sourceName } }, enabled ? (mode === 'blur' ? 'Remoção de fundo com desfoque aplicada pelo plugin OBS.' : 'Recorte de fundo por IA e cenário virtual aplicados no OBS.') : 'Remoção de fundo desativada no OBS.');
   };
 
   const applyFaceTracker = async (enabled: boolean, sensitivity = faceSensitivity, smoothness = faceSmoothness) => {
