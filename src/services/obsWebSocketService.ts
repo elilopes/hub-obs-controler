@@ -364,6 +364,24 @@ export class OBSWebSocketService {
     if(!Array.isArray(result.filters))throw new Error('OBS não retornou a lista de filtros de '+sourceName+'.');
     return result.filters.map((filter:any)=>{if(typeof filter.filterName!=='string'||typeof filter.filterEnabled!=='boolean')throw new Error('Resposta de filtro sem nome ou estado booleano.');return {filterName:filter.filterName,filterEnabled:filter.filterEnabled,filterKind:String(filter.filterKind||'unknown'),filterSettings:filter.filterSettings||{}};});
   }
+  public async getSourceFilterKinds():Promise<string[]> {
+    const result=await this.requireConnection().call('GetSourceFilterKindList');
+    if(!Array.isArray(result.sourceFilterKinds)||!result.sourceFilterKinds.every((kind:any)=>typeof kind==='string'))throw new Error('OBS não retornou uma lista válida de tipos de filtro.');
+    return result.sourceFilterKinds;
+  }
+  public async upsertSourceFilter(sourceName:string,filterName:string,filterKind:string,filterSettings:Record<string,unknown>):Promise<void> {
+    if(!sourceName.trim()||!filterName.trim())throw new Error('Selecione uma fonte e informe o nome do filtro.');
+    const kinds=await this.getSourceFilterKinds();
+    if(!kinds.includes(filterKind))throw new Error('Este filtro não está disponível nesta instalação do OBS: '+filterKind+'.');
+    const existing=(await this.getSourceFilters(sourceName)).find(filter=>filter.filterName===filterName);
+    if(existing&&existing.filterKind!==filterKind)throw new Error('Já existe um filtro com esse nome e tipo diferente na fonte selecionada.');
+    if(!existing)await this.requireConnection().call('CreateSourceFilter',{sourceName,filterName,filterKind,filterSettings});
+    else await this.setSourceFilterSettings(sourceName,filterName,filterSettings);
+    await this.setSourceFilterEnabled(sourceName,filterName,true);
+    const verified=(await this.getSourceFilters(sourceName)).find(filter=>filter.filterName===filterName);
+    if(!verified||verified.filterKind!==filterKind||!verified.filterEnabled)throw new Error('OBS não confirmou a criação/ativação do filtro '+filterName+'.');
+    for(const [key,value] of Object.entries(filterSettings))if(JSON.stringify(verified.filterSettings[key])!==JSON.stringify(value))throw new Error('OBS não confirmou o parâmetro '+key+' do filtro '+filterName+'.');
+  }
   public async setSourceFilterSettings(sourceName:string,filterName:string,filterSettings:Record<string,unknown>):Promise<void>{
     await this.requireConnection().call('SetSourceFilterSettings',{sourceName,filterName,filterSettings:filterSettings as any,overlay:true});
   }
