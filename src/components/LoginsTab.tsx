@@ -1106,27 +1106,15 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   const handleRefreshYouTubeKey = () => {
-    setIsRefreshingYouTubeKey(true);
-    setYoutubeSuccessMsg(null);
-    setTimeout(() => {
-      setIsRefreshingYouTubeKey(false);
-      const newKey = `cgwr-kmv8-11fh-aaws-${Math.floor(1000 + Math.random() * 9000)}`;
-      setYoutubeAccount((prev) => ({ ...prev, streamKey: newKey }));
-      if (onKeySelected) {
-        onKeySelected(newKey, 'YouTube Live (Chave Renovada)');
-      }
-      setYoutubeSuccessMsg(`Chave do YouTube renovada via API: ${newKey}`);
-      setTimeout(() => setYoutubeSuccessMsg(null), 4000);
-    }, 1000);
+    setIsRefreshingYouTubeKey(false);
+    setYoutubeSuccessMsg('A recuperação de chave ainda não está ligada à YouTube Live API. Nenhuma chave foi gerada ou alterada.');
   };
 
   const handleApplyYouTubeOAuthToOBS = () => {
+    if (!isYouTubeConnected || !youtubeAccount.streamKey) { setYoutubeSuccessMsg('Não há uma chave de transmissão real recuperada. Nenhuma configuração do OBS foi alterada.'); return; }
     onApplyYouTubeKeyToOBS(youtubeAccount.streamKey);
-    if (onKeySelected) {
-      onKeySelected(youtubeAccount.streamKey, 'YouTube Live (Oficial)');
-    }
-    setYoutubeSuccessMsg('Chave do YouTube Live injetada com sucesso no OBS Studio!');
-    setTimeout(() => setYoutubeSuccessMsg(null), 4000);
+    if (onKeySelected) onKeySelected(youtubeAccount.streamKey, 'YouTube Live (Oficial)');
+    setYoutubeSuccessMsg('Chave real do YouTube aplicada ao OBS.');
   };
 
   // Cópia Cruzada de Stream (Cross-Stream Copy Handler)
@@ -1177,31 +1165,8 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   const handleRefreshTwitchKey = () => {
-    setIsRefreshingTwitchKey(true);
-    setTwitchSuccessMsg(null);
-    setTimeout(() => {
-      setIsRefreshingTwitchKey(false);
-      const newKey = `live_88319203_xYzK${Math.floor(1000 + Math.random() * 9000)}aaLMNOP`;
-      setTwitchAccount((prev) => ({ ...prev, streamKey: newKey }));
-      if (onKeySelected) {
-        onKeySelected(newKey, 'Twitch TV (Chave Renovada)');
-      }
-      setTwitchSuccessMsg(`Chave da Twitch renovada com sucesso: ${newKey}`);
-      setTimeout(() => setTwitchSuccessMsg(null), 4000);
-    }, 1000);
-  };
-
-  const handleApplyTwitchToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(twitchAccount.streamKey, `Twitch TV (${twitchAccount.username})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Twitch TV', twitchAccount.serverUrl, twitchAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(twitchAccount.streamKey);
-    }
-    setTwitchSuccessMsg('Credenciais da Twitch aplicadas no OBS Studio!');
-    setTimeout(() => setTwitchSuccessMsg(null), 4000);
+    setIsRefreshingTwitchKey(false);
+    setTwitchSuccessMsg('A recuperação da stream key exige endpoint autorizado da Twitch. Nenhuma chave foi gerada ou alterada.');
   };
 
   // Facebook Live OAuth2 Handlers (Meta Graph API)
