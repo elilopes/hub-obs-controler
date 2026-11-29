@@ -1162,6 +1162,10 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTwitchSuccessMsg('A recuperação da stream key exige endpoint autorizado da Twitch. Nenhuma chave foi gerada ou alterada.');
   };
 
+  const handleApplyTwitchToOBS = () => {
+    setTwitchSuccessMsg('Operação bloqueada: OAuth Twitch autentica a conta, mas não recupera a stream key. Nenhuma configuração do OBS foi alterada.');
+  };
+
   // Facebook Live OAuth2 Handlers (Meta Graph API)
   const handleConnectFacebookOAuth2 = () => { setIsFacebookConnected(false); setFacebookSuccessMsg('OAuth real do Facebook ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
@@ -1221,6 +1225,11 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     try { const profile=await connectOAuth('discord');setIsDiscordConnected(true);setDiscordAccount(prev=>({...prev,botName:String(profile.username||profile.global_name||profile.id||'Conta Discord'),serverName:'',channelName:''}));setDiscordSuccessMsg('Identidade Discord validada por OAuth2. Bot e permissões de servidor exigem autorização própria.'); }
     catch(error){setIsDiscordConnected(false);setDiscordSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
     finally{setIsDiscordAuthenticating(false);}
+  };
+
+  const handleSendDiscordAlert = async () => {
+    setIsSendingDiscordAlert(false);
+    setDiscordSuccessMsg('Alerta bloqueado: OAuth identify/email não cria bot nem webhook. Configure uma integração de bot autorizada antes de enviar mensagens.');
   };
 
   const handleDisconnectDiscord = async () => {
