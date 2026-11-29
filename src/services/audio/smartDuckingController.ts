@@ -8,6 +8,7 @@ export class SmartDuckingController {
   private timer:number|null=null;
   private lastChange=0;
   private busy=false;
+  private unsubscribeMeters:(()=>void)|null=null;
   configure(config:DuckingConfig){
     if(!config.voiceInput.trim()||!config.musicInput.trim()||config.voiceInput===config.musicInput) throw new Error('Defina fontes distintas para voz e música.');
     if(config.thresholdDb>0||config.thresholdDb< -80||config.duckDb>0||config.duckDb< -60) throw new Error('Parâmetros de ducking fora do intervalo.');
@@ -18,10 +19,10 @@ export class SmartDuckingController {
     if(!obsService.getIsConnected()) throw new Error('OBS desconectado.');
     this.baseVolumeDb=await obsService.getInputVolume(this.config.musicInput);
     this.ducked=false;
-    obsService.onInputVolumeMeters=this.onMeters;
+    this.unsubscribeMeters?.();this.unsubscribeMeters=obsService.subscribeInputVolumeMeters(this.onMeters);
   }
   async stop(){
-    obsService.onInputVolumeMeters=undefined;
+    this.unsubscribeMeters?.();this.unsubscribeMeters=null;
     if(this.timer!==null){clearTimeout(this.timer);this.timer=null;}
     if(this.ducked&&this.baseVolumeDb!==null&&this.config&&obsService.getIsConnected()){
       await obsService.setVolume(this.config.musicInput,this.baseVolumeDb);
