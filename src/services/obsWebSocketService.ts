@@ -452,6 +452,20 @@ export class OBSWebSocketService {
   public async setSourceFilterEnabled(sourceName:string,filterName:string,filterEnabled:boolean):Promise<void>{
     await this.requireConnection().call('SetSourceFilterEnabled',{sourceName,filterName,filterEnabled});
   }
+  /** Read-only runtime audit of OBS filter availability and applied state. Configuration checks are not rendered-frame validation. */
+  public async auditSourceFilter(sourceName:string,filterName:string,expectedKind?:string,expectedSettings?:Record<string,unknown>):Promise<{sourceName:string;filterName:string;availableKinds:string[];filterFound:boolean;enabled:boolean;kind:string;settings:Record<string,unknown>;settingsMatch:boolean;issues:string[]}> {
+    if(!sourceName.trim()||!filterName.trim())throw new Error('Fonte e nome do filtro são obrigatórios para auditoria.');
+    const [availableKinds,filters]=await Promise.all([this.getSourceFilterKinds(),this.getSourceFilters(sourceName)]); const filter=filters.find(item=>item.filterName===filterName); const issues:string[]=[];
+    if(!filter){issues.push('Filtro ausente na fonte.');return {sourceName,filterName,availableKinds,filterFound:false,enabled:false,kind:'unknown',settings:{},settingsMatch:false,issues};}
+    if(!filter.filterEnabled)issues.push('Filtro existe, mas está desativado.'); if(expectedKind&&filter.filterKind!==expectedKind)issues.push('Tipo divergente: esperado '+expectedKind+', encontrado '+filter.filterKind+'.'); if(expectedKind&&!availableKinds.includes(expectedKind))issues.push('Tipo não listado como disponível nesta instalação.');
+    let settingsMatch=true; for(const [key,value] of Object.entries(expectedSettings||{})){const actual=filter.filterSettings[key];const match=typeof value==='number'&&typeof actual==='number'?Math.abs(actual-value)<=0.0001:JSON.stringify(actual)===JSON.stringify(value);if(!match){settingsMatch=false;issues.push('Parâmetro não confirmado: '+key+'.');}}
+    return {sourceName,filterName,availableKinds,filterFound:true,enabled:filter.filterEnabled,kind:filter.filterKind,settings:filter.filterSettings,settingsMatch,issues};
+  }
+  public async auditBrowserOverlay(sceneName:string,sourceName:string,expectedUrl?:string):Promise<{sceneName:string;sourceName:string;inputKind:string;url:string;visible:boolean;urlMatch:boolean;issues:string[]}> {
+    const [input,items]=await Promise.all([this.getInputSettings(sourceName),this.getSceneItems(sceneName)]);const item=items.find(entry=>entry.sourceName===sourceName);const url=String(input.inputSettings?.url||'');const issues:string[]=[];
+    if(input.inputKind!=='browser_source')issues.push('A entrada não é uma Browser Source.');if(!item)issues.push('Fonte não está presente na cena.');else if(!item.sceneItemEnabled)issues.push('Fonte está desativada na cena.');if(expectedUrl&&url!==expectedUrl)issues.push('URL configurada não corresponde à URL esperada.');
+    return {sceneName,sourceName,inputKind:input.inputKind,url,visible:Boolean(item?.sceneItemEnabled),urlMatch:!expectedUrl||url===expectedUrl,issues};
+  }
   public async createBrowserSource(sceneName:string,sourceName:string,url:string,width=1920,height=1080):Promise<void>{
     if(!sceneName.trim()||!sourceName.trim())throw new Error('Cena e nome da Browser Source são obrigatórios.');
     if(!/^https:\/\//i.test(url)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(url))throw new Error('A URL da fonte Browser precisa usar HTTPS (HTTP só é permitido em localhost).');
