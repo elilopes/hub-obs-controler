@@ -35,7 +35,7 @@ interface MultiRTMPTabProps {
   activeStreamKey?: string;
   streamKeyLabel?: string;
   onExecuteCrossCopy?: (payload: CrossStreamCopyPayload) => void;
-  pluginStatus?: { multiRtmp: 'unknown'|'installed'|'missing'; aitum: 'unknown'|'installed'|'missing' };
+  pluginStatus?: { multiRtmp: 'unknown'|'installed'|'missing'|'unavailable'; aitum: 'unknown'|'installed'|'missing'|'unavailable' };
 }
 
 export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
@@ -185,8 +185,8 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
       <div className="space-y-3">
       <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap gap-4 text-xs">
         <span className="font-bold text-slate-700">Verificação de plugins OBS</span>
-        <span className={pluginStatus.multiRtmp==='installed'?'text-emerald-700':pluginStatus.multiRtmp==='missing'?'text-rose-700':'text-slate-500'}>Multi-RTMP: {pluginStatus.multiRtmp==='installed'?'Instalado e API respondendo':pluginStatus.multiRtmp==='missing'?'Ausente ou API incompatível':'Não verificado'}</span>
-        <span className={pluginStatus.aitum==='installed'?'text-emerald-700':pluginStatus.aitum==='missing'?'text-rose-700':'text-slate-500'}>Aitum Vertical: {pluginStatus.aitum==='installed'?'Instalado e API respondendo':pluginStatus.aitum==='missing'?'Ausente ou API incompatível':'Não verificado'}</span>
+        <span className={pluginStatus.multiRtmp==='installed'?'text-emerald-700':pluginStatus.multiRtmp==='missing'?'text-rose-700':pluginStatus.multiRtmp==='unavailable'?'text-amber-700':'text-slate-500'}>Multi-RTMP: {pluginStatus.multiRtmp==='installed'?'Instalado e API respondendo':pluginStatus.multiRtmp==='missing'?'Não instalado (vendor ausente)':pluginStatus.multiRtmp==='unavailable'?'API indisponível/incompatível — não confirmado':'Não verificado'}</span>
+        <span className={pluginStatus.aitum==='installed'?'text-emerald-700':pluginStatus.aitum==='missing'?'text-rose-700':pluginStatus.aitum==='unavailable'?'text-amber-700':'text-slate-500'}>Aitum Vertical: {pluginStatus.aitum==='installed'?'Instalado e API respondendo':pluginStatus.aitum==='missing'?'Não instalado (vendor ausente)':pluginStatus.aitum==='unavailable'?'API indisponível/incompatível — não confirmado':'Não verificado'}</span>
       </div>
     </div>
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

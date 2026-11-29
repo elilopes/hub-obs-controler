@@ -210,7 +210,7 @@ export default function App() {
 
   // Aitum Vertical state
   const [aitumStreaming, setAitumStreaming] = useState(false);
-  const [obsPluginStatus, setObsPluginStatus] = useState<{multiRtmp:'unknown'|'installed'|'missing';aitum:'unknown'|'installed'|'missing'}>({multiRtmp:'unknown',aitum:'unknown'});
+  const [obsPluginStatus, setObsPluginStatus] = useState<{multiRtmp:'unknown'|'installed'|'missing'|'unavailable';aitum:'unknown'|'installed'|'missing'|'unavailable'}>({multiRtmp:'unknown',aitum:'unknown'});
 
   // Automation Rules
   const [rules, setRules] = useState<AutomationRule[]>([
@@ -243,7 +243,7 @@ export default function App() {
 
   // Connection handlers
   const handleConnectProfile = useCallback(async (profile: StudioProfile) => {
-    setActiveProfile(profile);
+    const previousProfile=activeProfile;
     setObsConfig((prev) => ({
       ...prev,
       mode: profile.mode,
@@ -258,27 +258,35 @@ export default function App() {
       setStatusMessage({ text: `Conectando ao OBS em ${profile.host}:${profile.port}...`, color: '#eab308' });
       try {
         const res = await obsService.connect(profile.host, profile.port, profile.password);
-        const pluginChecks = await Promise.allSettled([
-          obsService.verifyMultiRtmpPlugin(),
-          obsService.verifyAitumVerticalCanvas(1080,1920),
+        const [multiRtmpDiscovery,aitumDiscovery]=await Promise.all([
+          obsService.discoverVendorPlugin('sorayuki.multi_rtmp'),
+          obsService.discoverVendorPlugin('aitum-vertical-canvas'),
         ]);
-        setObsPluginStatus({
-          multiRtmp: pluginChecks[0].status === 'fulfilled' ? 'installed' : 'missing',
-          aitum: pluginChecks[1].status === 'fulfilled' ? 'installed' : 'missing',
-        });
-        if(pluginChecks[1].status==='fulfilled')setAitumStreaming(pluginChecks[1].value.streaming);
+        setObsPluginStatus({multiRtmp:multiRtmpDiscovery.status,aitum:aitumDiscovery.status});
+        if(multiRtmpDiscovery.status==='unavailable')setStatusMessage({text:'OBS conectado; descoberta Multi-RTMP inconclusiva: '+multiRtmpDiscovery.detail,color:'#d97706'});
+        if(aitumDiscovery.status==='unavailable')setStatusMessage({text:'OBS conectado; descoberta Aitum inconclusiva: '+aitumDiscovery.detail,color:'#d97706'});
+        if(aitumDiscovery.status==='installed'){
+          try{
+            const aitumState=await obsService.verifyAitumVerticalCanvas(1080,1920);
+            setAitumStreaming(aitumState.streaming);
+          }catch(aitumStateError){
+            setObsPluginStatus(prev=>({...prev,aitum:'unavailable'}));
+            setStatusMessage({text:'Aitum detectado, mas a API/canvas não pôde ser validado: '+(aitumStateError instanceof Error?aitumStateError.message:String(aitumStateError)),color:'#d97706'});
+          }
+        }
         try { const scene=await obsService.getCurrentScene();setSceneSources(await obsService.getSceneItems(scene)); } catch(sourceError){console.warn('Fontes OBS ainda não disponíveis:',sourceError);}
-        if(pluginChecks[0].status==='fulfilled'){
+        if(multiRtmpDiscovery.status==='installed'){
           try {
             const outputs=await obsService.getMultiRtmpOutputStatuses();
             setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:item.server||'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
           } catch(pluginError) {
-            setObsPluginStatus(prev=>({...prev,multiRtmp:'missing'}));
-            console.warn('OBS conectado; inventário Multi-RTMP indisponível:',pluginError);
+            setObsPluginStatus(prev=>({...prev,multiRtmp:'unavailable'}));
+            setStatusMessage({text:'Plugin Multi-RTMP detectado, mas o inventário não pôde ser lido: '+(pluginError instanceof Error?pluginError.message:String(pluginError)),color:'#d97706'});
           }
         }
         try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){console.warn('Mixer inicial não disponível:',error);}
         try { const filters=await obsService.getSourceFilters('Mic/Aux');if(filters.length)setFiltersEnabled(filters.every(filter=>filter.filterEnabled)); } catch(error){console.warn('Filtros iniciais não disponíveis:',error);}
+        setActiveProfile(profile);
         setObsConfig((prev) => ({
           ...prev,
           connected: true,
@@ -290,8 +298,14 @@ export default function App() {
         setStatusMessage({ text: `✅ Conectado via obs-websocket-js (${profile.host}:${profile.port})`, color: '#16a34a' });
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
+        setActiveProfile(previousProfile);
         setObsConfig((prev) => ({
           ...prev,
+          mode: previousProfile.mode,
+          activeProfileId: previousProfile.id,
+          host: previousProfile.host,
+          port: previousProfile.port,
+          password: previousProfile.password,
           connected: false,
           connecting: false,
           error: errorMsg,
@@ -301,10 +315,11 @@ export default function App() {
     } else {
       // Demo profile does not represent a real OBS connection and cannot execute commands.
       await obsService.disconnect();
-      setObsConfig((prev) => ({ ...prev, connected: false, connecting: false, error: 'Perfil de demonstração: sem conexão com OBS.' }));
+      setActiveProfile(profile);
+      setObsConfig((prev) => ({ ...prev, mode:profile.mode,activeProfileId:profile.id,host:profile.host,port:profile.port,password:profile.password,connected: false, connecting: false, error: 'Perfil de demonstração: sem conexão com OBS.' }));
       setStatusMessage({ text: `Perfil de demonstração selecionado (${profile.name}); comandos reais permanecem desabilitados.`, color: '#d97706' });
     }
-  }, []);
+  }, [activeProfile]);
 
   // Hook up OBS service events on mount
   useEffect(() => {
@@ -579,8 +594,8 @@ export default function App() {
       if(!before.length)throw new Error('O plugin não possui destinos configurados.');
       const startAck=await obsService.callVendor('sorayuki.multi_rtmp','start_all');
       if(startAck.status!=='start_all_requested')throw new Error('Plugin não confirmou a solicitação start_all.');
-      const actual=await obsService.waitForMultiRtmpTargetStates(before.map(d=>({name:d.name,streaming:true})));
-      setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:'streaming'})));
+      const enabledTargets=before.filter(d=>d.enabled);if(!enabledTargets.length)throw new Error('Nenhum destino está habilitado. Ative pelo menos um destino antes de iniciar.');const expected=before.map(d=>({name:d.name,streaming:d.enabled?true:d.streaming}));const actual=await obsService.waitForMultiRtmpTargetStates(expected);if(actual.filter(d=>d.enabled).length!==enabledTargets.length||actual.some(d=>d.enabled&&!d.streaming))throw new Error('Nem todos os destinos habilitados foram confirmados transmitindo.');
+      setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:d.streaming?'streaming':'idle'})));
       setStatusMessage({text:'Todos os '+actual.length+' destinos reais do plugin foram confirmados transmitindo.',color:'#16a34a'});
     } catch(err) { setStatusMessage({text:'Falha ao confirmar destinos: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
   };
@@ -792,7 +807,7 @@ export default function App() {
       
       {obsConfig.mode === 'simulation' && (
         <div className="bg-amber-100 border-b border-amber-300 px-4 py-2 text-center text-xs font-black tracking-widest text-amber-900">
-          SIMULAÇÃO — comandos reais do OBS e de programas externos estão bloqueados
+          Simulação — comandos reais do OBS e de programas externos estão bloqueados
         </div>
       )}
       {/* Top Header */}
