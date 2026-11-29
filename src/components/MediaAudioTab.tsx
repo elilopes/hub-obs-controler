@@ -31,9 +31,11 @@ interface MediaAudioTabProps {
   volume: number;
   onVolumeChange: (newVol: number) => void;
   filtersEnabled: boolean;
-  onToggleFilters: () => void;
+  onToggleFilters: (sourceName:string,enabled:boolean) => void;
   smartDucking: boolean;
-  onToggleSmartDucking: () => void;
+  onToggleSmartDucking: (voiceInput:string,musicInput:string,enabled:boolean) => void;
+  audioMeterLevel?: number;
+  audioSourceName?: string;
   onControlVideo: (action: 'play' | 'pause' | 'restart') => void;
   onAdvanceSlide: () => void;
   onPreviousSlide: () => void;
@@ -47,6 +49,8 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
   onToggleFilters,
   smartDucking,
   onToggleSmartDucking,
+  audioMeterLevel=0,
+  audioSourceName='Mic/Aux',
   onControlVideo,
   onAdvanceSlide,
   onPreviousSlide,
@@ -56,7 +60,8 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
   const [videoProgress, setVideoProgress] = useState(34);
   const [currentSlide, setCurrentSlide] = useState(1);
   const totalSlides = 12;
-  const [meterLevel, setMeterLevel] = useState(65);
+  const [voiceInput,setVoiceInput]=useState('Mic/Aux');
+  const [musicInput,setMusicInput]=useState('Music');
 
   // Audio Monitor States
   const [monitorDevice, setMonitorDevice] = useState<'headphones' | 'virtual_cable' | 'zoom_teams'>('zoom_teams');
@@ -76,16 +81,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
     setTimeout(() => setAudioNotification(null), 3500);
   };
 
-  // Simulated audio level bounce
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const base = volume * 0.7;
-      const noise = (Math.random() - 0.5) * 15;
-      const nextLevel = Math.max(0, Math.min(100, base + noise));
-      setMeterLevel(nextLevel);
-    }, 200);
-    return () => clearInterval(interval);
-  }, [volume]);
+  const meterLevel=Math.max(0,Math.min(100,audioMeterLevel));
 
   const handleVideoAction = (action: 'play' | 'pause' | 'restart') => {
     if (action === 'play') setIsPlaying(true);
@@ -234,6 +230,18 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
             </div>
           </div>
 
+          {/* Real OBS source routing */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+            <label className="text-[10px] font-semibold text-slate-600">Fonte de filtros OBS
+              <input value={audioSourceName} readOnly className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs bg-slate-50" />
+            </label>
+            <label className="text-[10px] font-semibold text-slate-600">Fonte de voz (medição)
+              <input value={voiceInput} onChange={e=>setVoiceInput(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+            </label>
+            <label className="text-[10px] font-semibold text-slate-600">Fonte de música
+              <input value={musicInput} onChange={e=>setMusicInput(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+            </label>
+          </div>
           {/* Audio Filters & Smart Ducking Switches */}
           <div className="mt-6 pt-4 border-t border-slate-100 space-y-3">
             <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
@@ -245,7 +253,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
                 </div>
               </div>
               <button
-                onClick={onToggleFilters}
+                onClick={() => onToggleFilters(audioSourceName,!filtersEnabled)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                   filtersEnabled
                     ? 'bg-emerald-600 text-white shadow-sm'
@@ -265,7 +273,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
                 </div>
               </div>
               <button
-                onClick={onToggleSmartDucking}
+                onClick={() => onToggleSmartDucking(voiceInput,musicInput,!smartDucking)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                   smartDucking
                     ? 'bg-indigo-600 text-white shadow-sm'
