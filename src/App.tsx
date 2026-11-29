@@ -266,8 +266,13 @@ export default function App() {
         if(multiRtmpDiscovery.status==='unavailable')setStatusMessage({text:'OBS conectado; descoberta Multi-RTMP inconclusiva: '+multiRtmpDiscovery.detail,color:'#d97706'});
         if(aitumDiscovery.status==='unavailable')setStatusMessage({text:'OBS conectado; descoberta Aitum inconclusiva: '+aitumDiscovery.detail,color:'#d97706'});
         if(aitumDiscovery.status==='installed'){
-          const aitumState=await obsService.verifyAitumVerticalCanvas(1080,1920);
-          setAitumStreaming(aitumState.streaming);
+          try{
+            const aitumState=await obsService.verifyAitumVerticalCanvas(1080,1920);
+            setAitumStreaming(aitumState.streaming);
+          }catch(aitumStateError){
+            setObsPluginStatus(prev=>({...prev,aitum:'unavailable'}));
+            setStatusMessage({text:'Aitum detectado, mas a API/canvas não pôde ser validado: '+(aitumStateError instanceof Error?aitumStateError.message:String(aitumStateError)),color:'#d97706'});
+          }
         }
         try { const scene=await obsService.getCurrentScene();setSceneSources(await obsService.getSceneItems(scene)); } catch(sourceError){console.warn('Fontes OBS ainda não disponíveis:',sourceError);}
         if(multiRtmpDiscovery.status==='installed'){
@@ -581,8 +586,8 @@ export default function App() {
       if(!before.length)throw new Error('O plugin não possui destinos configurados.');
       const startAck=await obsService.callVendor('sorayuki.multi_rtmp','start_all');
       if(startAck.status!=='start_all_requested')throw new Error('Plugin não confirmou a solicitação start_all.');
-      const actual=await obsService.waitForMultiRtmpTargetStates(before.map(d=>({name:d.name,streaming:true})));
-      setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:'streaming'})));
+      const enabledTargets=before.filter(d=>d.enabled);if(!enabledTargets.length)throw new Error('Nenhum destino está habilitado. Ative pelo menos um destino antes de iniciar.');const expected=before.map(d=>({name:d.name,streaming:d.enabled?true:d.streaming}));const actual=await obsService.waitForMultiRtmpTargetStates(expected);if(actual.filter(d=>d.enabled).length!==enabledTargets.length||actual.some(d=>d.enabled&&!d.streaming))throw new Error('Nem todos os destinos habilitados foram confirmados transmitindo.');
+      setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:d.streaming?'streaming':'idle'})));
       setStatusMessage({text:'Todos os '+actual.length+' destinos reais do plugin foram confirmados transmitindo.',color:'#16a34a'});
     } catch(err) { setStatusMessage({text:'Falha ao confirmar destinos: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
   };
