@@ -211,8 +211,9 @@ async function handleOAuth(req,res,url) {
       const profile=await profileFor(provider,config,token);
       if(!profile) throw new Error('O provedor não retornou uma identidade autenticada.');
       const session=sessions.get(sid);
-      session.tokens.set(provider+':'+pending.purpose,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:granted.join(' '),profile,purpose:pending.purpose});
-      await persistSessions();
+      const tokenKey=provider+':'+pending.purpose;const previous=session.tokens.get(tokenKey);
+      session.tokens.set(tokenKey,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:granted.join(' '),profile,purpose:pending.purpose});
+      try { await persistSessions(); } catch(error) { if(previous) session.tokens.set(tokenKey,previous); else session.tokens.delete(tokenKey); throw error; }
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});
       res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+scriptJson(provider)+',purpose:'+scriptJson(pending.purpose)+',profile:'+scriptJson(profile)+'},'+scriptJson(origin)+');window.close();</script></body></html>');
     } catch(error) { fail(error.message); }
