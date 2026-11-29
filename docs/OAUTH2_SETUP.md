@@ -36,7 +36,9 @@ npm run build
 npm start
 ```
 
-The Node server serves dist/ and handles OAuth routes on the same origin. Do not deploy this as a static-only site; the OAuth callback requires the Node server.
+For local development, run npm run dev and npm run dev:oauth in separate terminals. Vite forwards /api requests to the OAuth server on port 3001.
+
+The Node server serves dist/ and handles OAuth routes on the same origin in production. Do not deploy this as a static-only site; the OAuth callback requires the Node server.
 
 ## Security behavior
 
