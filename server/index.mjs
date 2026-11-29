@@ -127,10 +127,17 @@ function scopesFor(provider,purpose) {
 }
 function requiredScopes(provider,purpose) {
   if(provider==='google') return purpose==='meet'
-    ? ['openid','https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/userinfo.profile','https://www.googleapis.com/auth/meetings.space.readonly','https://www.googleapis.com/auth/meetings.space.created']
-    : ['openid','https://www.googleapis.com/auth/userinfo.email','https://www.googleapis.com/auth/userinfo.profile','https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.force-ssl'];
+    ? ['openid','email','profile','https://www.googleapis.com/auth/meetings.space.readonly','https://www.googleapis.com/auth/meetings.space.created']
+    : ['openid','email','profile','https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.force-ssl'];
   if(provider==='twitch') return ['user:read:email','channel:manage:broadcast'];
   return ['identify','email'];
+}
+function hasGrantedScope(granted,scope) {
+  const alternatives={
+    email:['email','https://www.googleapis.com/auth/userinfo.email'],
+    profile:['profile','https://www.googleapis.com/auth/userinfo.profile'],
+  };
+  return (alternatives[scope]||[scope]).some(candidate=>granted.includes(candidate));
 }
 function grantedScopeList(scope) {
   if(Array.isArray(scope)) return scope.map(String);
@@ -149,7 +156,7 @@ async function refreshTokenIfNeeded(provider, config, entry) {
   entry.refreshToken=data.refresh_token||entry.refreshToken;
   entry.expiresAt=Date.now()+Number(data.expires_in||3600)*1000;
   const refreshedScopes=grantedScopeList(data.scope||entry.scope);
-  const missing=requiredScopes(provider,entry.purpose).filter(scope=>!refreshedScopes.includes(scope));
+  const missing=requiredScopes(provider,entry.purpose).filter(scope=>!hasGrantedScope(refreshedScopes,scope));
   if(missing.length) return null;
   entry.scope=refreshedScopes.join(' ');
   entry.profile=await profileFor(provider,config,{access_token:entry.accessToken});
@@ -199,7 +206,7 @@ async function handleOAuth(req,res,url) {
       const tokenResponse=await fetch(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});
       const token=await tokenResponse.json();
       if(!tokenResponse.ok||!token.access_token) throw new Error(token.error_description||token.message||'Falha na troca do authorization code.');
-      const granted=grantedScopeList(token.scope);const required=requiredScopes(provider,pending.purpose);const missing=required.filter(scope=>!granted.includes(scope));
+      const granted=grantedScopeList(token.scope);const required=requiredScopes(provider,pending.purpose);const missing=required.filter(scope=>!hasGrantedScope(granted,scope));
       if(missing.length) throw new Error('O provedor não concedeu todos os escopos exigidos: '+missing.join(', '));
       const profile=await profileFor(provider,config,token);
       if(!profile) throw new Error('O provedor não retornou uma identidade autenticada.');
