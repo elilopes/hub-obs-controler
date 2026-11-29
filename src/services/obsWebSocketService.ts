@@ -253,18 +253,24 @@ export class OBSWebSocketService {
   public async addMultiRtmpTarget(name:string,server:string,streamKey:string,protocol='RTMP'):Promise<{id:string;name:string;streaming:boolean}>{
     if(!name.trim()||!server.trim()||!streamKey.trim())throw new Error('Nome, servidor RTMP e chave são obrigatórios.');
     const created=await this.callVendor('sorayuki.multi_rtmp','add_target',{name:name.trim(),protocol});
-    if(typeof created.status!=='string'||created.status!=='target_added')throw new Error('Multi-RTMP não confirmou criação do destino.');
+    if(created.status!=='target_added')throw new Error('Multi-RTMP não confirmou criação do destino.');
     const deadline=Date.now()+5000;let target:any=null;
     while(Date.now()<deadline){const list=await this.getMultiRtmpOutputStatuses();target=list.find(item=>item.name.toLowerCase()===name.trim().toLowerCase());if(target)break;await new Promise(resolve=>setTimeout(resolve,200));}
     if(!target)throw new Error('Destino criado, mas não apareceu na leitura da lista do plugin.');
-    const service=await this.callVendor('sorayuki.multi_rtmp','update_service_param',{id:target.id,key:'server',value:server.trim()});
-    if(service.status!=='service_param_updated')throw new Error('Plugin não confirmou a gravação do servidor RTMP.');
-    const key=await this.callVendor('sorayuki.multi_rtmp','update_stream_key',{id:target.id,streamKey});
-    if(key.status!=='stream_key_updated')throw new Error('Plugin não confirmou a gravação da chave de transmissão.');
-    const refreshed=await this.getMultiRtmpOutputStatuses();
-    const verified=refreshed.find(item=>item.id===target.id);
-    if(!verified||verified.name!==name.trim())throw new Error('Destino não foi encontrado após a configuração.');
-    return verified;
+    try {
+      const service=await this.callVendor('sorayuki.multi_rtmp','update_service_param',{id:target.id,key:'server',value:server.trim()});
+      if(service.status!=='service_param_updated')throw new Error('Plugin não confirmou a gravação do servidor RTMP.');
+      const key=await this.callVendor('sorayuki.multi_rtmp','update_stream_key',{id:target.id,streamKey});
+      if(key.status!=='stream_key_updated')throw new Error('Plugin não confirmou a gravação da chave de transmissão.');
+      const refreshed=await this.getMultiRtmpOutputStatuses();
+      const verified=refreshed.find(item=>item.id===target.id);
+      if(!verified||verified.name!==name.trim())throw new Error('Destino não foi encontrado após a configuração.');
+      return verified;
+    } catch(error) {
+      try { await this.deleteMultiRtmpTarget(target.id); }
+      catch(rollbackError) { throw new Error('Configuração do destino falhou e a remoção de segurança também falhou. Verifique o plugin OBS. '+String(rollbackError)); }
+      throw error;
+    }
   }
   public async deleteMultiRtmpTarget(id:string):Promise<void>{
     const result=await this.callVendor('sorayuki.multi_rtmp','delete_target',{id});
