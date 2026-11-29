@@ -300,7 +300,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               {selectedSoftware === 'vmix' ? 'vM' : selectedSoftware === 'streamlabs' ? 'SL' : selectedSoftware === 'prism' ? 'PR' : selectedSoftware === 'wirecast' ? 'WC' : selectedSoftware === 'meld' ? 'MS' : 'SB'}
             </div>
             <div>
-              <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Conexão indisponível até existir uma API oficial suportada.</span>
+              <span className={`text-xs rounded-lg px-3 py-2 border font-bold ${currentConfig.isSimulated ? "bg-amber-100 text-amber-900 border-amber-300" : currentConfig.connected ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>{currentConfig.isSimulated ? "SIMULAÇÃO" : currentConfig.connected ? "PRODUÇÃO REAL" : "DESCONECTADO"}</span>
             </div>
           </div>
 
