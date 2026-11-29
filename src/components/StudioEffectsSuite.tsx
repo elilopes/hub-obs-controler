@@ -151,7 +151,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const [strokeGlowEnabled, setStrokeGlowEnabled] = useState<boolean>(false);
 
   // 6. DOWNSTREAM KEYER (DSK) STATE
-  const [dskEnabled, setDskEnabled] = useState<boolean>(true);
+  const [dskEnabled, setDskEnabled] = useState<boolean>(false);
   const [dskLogoText, setDskLogoText] = useState<string>('CANAL OFICIAL • AO VIVO');
   const [dskPosition, setDskPosition] = useState<'top-right' | 'top-left' | 'bottom-right' | 'bottom-left'>('top-right');
   const [dskOpacity, setDskOpacity] = useState<number>(90);
