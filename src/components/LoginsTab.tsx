@@ -392,6 +392,7 @@ const PlatformOAuthCard: React.FC<PlatformOAuthCardProps> = ({
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg p-1.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500">
             <input
               type="text"
+              disabled={clientIdLabel.startsWith('Gerenciado no servidor:')}
               value={clientId}
               onChange={(e) => onUpdateClientId(e.target.value)}
               placeholder="Digite o Client ID ou App ID"
@@ -420,6 +421,7 @@ const PlatformOAuthCard: React.FC<PlatformOAuthCardProps> = ({
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg p-1.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500">
             <input
               type={showSecret ? 'text' : 'password'}
+              disabled={clientSecretLabel?.startsWith('Gerenciado no servidor:')}
               value={clientSecret}
               onChange={(e) => onUpdateClientSecret(e.target.value)}
               placeholder="Digite o Client Secret ou App Secret"
@@ -837,7 +839,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       discord: {
         clientId: '',
         clientSecret: '',
-        serverUrl: 'https://discord.com/api/webhooks/12938471029/live_token_sec_99',
+        serverUrl: '',
         streamKey: '',
       },
       meet: {
@@ -1438,9 +1440,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onConnect: handleConnectYouTubeOAuth2,
       onDisconnect: handleDisconnectYouTube,
       clientId: apiCredentials.youtube.clientId,
-      clientIdLabel: 'Client ID Google (YouTube API):',
+      clientIdLabel: 'Gerenciado no servidor: GOOGLE_CLIENT_ID',
       clientSecret: apiCredentials.youtube.clientSecret,
-      clientSecretLabel: 'Client Secret Google Console:',
+      clientSecretLabel: 'Gerenciado no servidor: GOOGLE_CLIENT_SECRET',
       serverUrl: apiCredentials.youtube.serverUrl,
       serverUrlLabel: 'URL Servidor RTMP YouTube:',
       streamKey: apiCredentials.youtube.streamKey,
@@ -1462,9 +1464,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onConnect: handleConnectTwitchOAuth2,
       onDisconnect: handleDisconnectTwitch,
       clientId: apiCredentials.twitch.clientId,
-      clientIdLabel: 'Client ID Twitch Developer Console:',
+      clientIdLabel: 'Gerenciado no servidor: TWITCH_CLIENT_ID',
       clientSecret: apiCredentials.twitch.clientSecret,
-      clientSecretLabel: 'Client Secret / OAuth Token Twitch:',
+      clientSecretLabel: 'Gerenciado no servidor: TWITCH_CLIENT_SECRET',
       serverUrl: apiCredentials.twitch.serverUrl,
       serverUrlLabel: 'URL Servidor RTMP Twitch:',
       streamKey: apiCredentials.twitch.streamKey,
@@ -1606,9 +1608,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onConnect: handleConnectMeetOAuth2,
       onDisconnect: handleDisconnectMeet,
       clientId: apiCredentials.meet.clientId,
-      clientIdLabel: 'Client ID Google Workspace / Meet:',
+      clientIdLabel: 'Gerenciado no servidor: GOOGLE_CLIENT_ID',
       clientSecret: apiCredentials.meet.clientSecret,
-      clientSecretLabel: 'Client Secret Google Cloud Console:',
+      clientSecretLabel: 'Gerenciado no servidor: GOOGLE_CLIENT_SECRET',
       serverUrl: apiCredentials.meet.serverUrl,
       serverUrlLabel: 'URL Servidor RTMP Google Meet:',
       streamKey: apiCredentials.meet.streamKey,
@@ -1654,9 +1656,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onConnect: handleConnectDiscordOAuth2,
       onDisconnect: handleDisconnectDiscord,
       clientId: apiCredentials.discord.clientId,
-      clientIdLabel: 'Application (Client) ID Discord:',
+      clientIdLabel: 'Gerenciado no servidor: DISCORD_CLIENT_ID',
       clientSecret: apiCredentials.discord.clientSecret,
-      clientSecretLabel: 'Client Secret / Bot Token Discord:',
+      clientSecretLabel: 'Gerenciado no servidor: DISCORD_CLIENT_SECRET',
       serverUrl: apiCredentials.discord.serverUrl,
       serverUrlLabel: 'Webhook URL Direta (Canal Discord):',
       streamKey: apiCredentials.discord.streamKey,
