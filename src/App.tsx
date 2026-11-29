@@ -191,30 +191,11 @@ export default function App() {
   const [smartDucking, setSmartDucking] = useState(true);
 
   // Stream Key State (Status da Chave de Transmissão para o LED Stream Key ON/OFF)
-  const [activeStreamKey, setActiveStreamKey] = useState('cgwr-kmv8-11fh-aaws-a51r');
-  const [streamKeyLabel, setStreamKeyLabel] = useState('YouTube Live');
+  const [activeStreamKey, setActiveStreamKey] = useState('');
+  const [streamKeyLabel, setStreamKeyLabel] = useState('Nenhuma conta autenticada');
 
   // Multi-RTMP Destinations
-  const [destinations, setDestinations] = useState<RTMPDestination[]>([
-    {
-      id: 'dest-1',
-      name: 'Twitch TV Principal',
-      server: 'rtmp://live.twitch.tv/app',
-      key: 'live_789423_a99f01b',
-      enabled: true,
-      status: 'idle',
-      platform: 'twitch',
-    },
-    {
-      id: 'dest-2',
-      name: 'Kick Live Stream',
-      server: 'rtmps://fa723ac112e3.global-contribute.live-video.net:443/app',
-      key: 'sk_us_live_8849',
-      enabled: true,
-      status: 'idle',
-      platform: 'kick',
-    },
-  ]);
+  const [destinations, setDestinations] = useState<RTMPDestination[]>([]);
 
   // Aitum Vertical state
   const [aitumStreaming, setAitumStreaming] = useState(false);
