@@ -11,6 +11,26 @@ const PORT = Number(process.env.PORT || process.argv[2] || 3000);
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const OAUTH_STORE_PATH = process.env.OAUTH_STORE_PATH || join(ROOT,'data','oauth-sessions.enc');
 const sessions = new Map();
+const OAUTH_AUDIT_PATH=process.env.OAUTH_AUDIT_PATH||join(ROOT,'data','oauth-audit.jsonl');
+let auditQueue=Promise.resolve();
+function audit(event,provider,purpose='',details={}){
+  const events=new Set(['connected','authorization_denied','callback_rejected','callback_error','disconnected']);
+  const providersAllowed=new Set(['google','twitch','discord']);
+  const record={timestamp:new Date().toISOString(),event:events.has(event)?event:'security_event',provider:providersAllowed.has(provider)?provider:'unknown',purpose:['youtube','meet','default'].includes(purpose)?purpose:'default',details:{}};
+  if(Array.isArray(details.scopes))record.details.scopes=details.scopes.map(String).filter(v=>v.length<160).slice(0,30);
+  if(details.reason)record.details.reason=['access_denied','invalid_state_or_session','oauth_exchange_failed','provider_error'].includes(details.reason)?details.reason:'provider_error';
+  const operation=async()=>{await mkdir(dirname(OAUTH_AUDIT_PATH),{recursive:true});await writeFile(OAUTH_AUDIT_PATH,JSON.stringify(record)+'\n',{flag:'a',mode:0o600});};
+  auditQueue=auditQueue.then(operation,operation).catch(error=>{console.error('OAuth audit write failed:',error.message);});
+  return auditQueue;
+}
+async function readAudit(limit=100){
+  try{return (await readFile(OAUTH_AUDIT_PATH,'utf8')).split(/\r?\n/).filter(Boolean).slice(-limit).flatMap(line=>{try{return [JSON.parse(line)];}catch{return [];}});}
+  catch(error){if(error.code==='ENOENT')return [];throw error;}
+}
+function isAuditAdmin(session){
+  const allowed=new Set((process.env.OAUTH_AUDIT_ADMIN_EMAILS||'').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean));
+  return !!allowed.size&&!!session&&[...session.tokens.values()].some(entry=>allowed.has(String(entry.profile?.email||'').toLowerCase()));
+}
 const pendingStates = new Map();
 const providers = {
   google: {
@@ -251,8 +271,8 @@ async function handleOAuth(req,res,url) {
     const sid=cookieValue(req,'hub_session');
     const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : '';
     const fail=(message)=>{res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><title>OAuth falhou</title><p>Autenticação não concluída: '+String(message).replace(/[<>]/g,'')+'</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+scriptJson(provider)+',error:'+scriptJson(String(message))+'},'+scriptJson(origin)+');window.close();</script>');};
-    if(!pending||pending.provider!==provider||!safeEqual(pending.sid,sid)||Date.now()-pending.createdAt>10*60*1000) return fail('State OAuth inválido, expirado ou sessão divergente.');
-    if(url.searchParams.has('error')) return fail(url.searchParams.get('error_description')||url.searchParams.get('error'));
+    if(!pending||pending.provider!==provider||!safeEqual(pending.sid,sid)||Date.now()-pending.createdAt>10*60*1000){await audit('callback_rejected',provider,'',{reason:'invalid_state_or_session'});return fail('State OAuth inválido, expirado ou sessão divergente.');}
+    if(url.searchParams.has('error')){await audit('authorization_denied',provider,pending.purpose,{reason:url.searchParams.get('error')==='access_denied'?'access_denied':'provider_error'});return fail(url.searchParams.get('error_description')||url.searchParams.get('error'));}
     try {
       const config=providerConfig(provider);
       const form=new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,grant_type:'authorization_code',code:url.searchParams.get('code')||'',redirect_uri:pending.redirectUri,code_verifier:pending.verifier});
@@ -267,9 +287,10 @@ async function handleOAuth(req,res,url) {
       const tokenKey=provider+':'+pending.purpose;const previous=session.tokens.get(tokenKey);
       session.tokens.set(tokenKey,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:granted.join(' '),profile,purpose:pending.purpose});
       try { await persistSessions(); } catch(error) { if(previous) session.tokens.set(tokenKey,previous); else session.tokens.delete(tokenKey); throw error; }
+      await audit('connected',provider,pending.purpose,{scopes:granted});
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});
       res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+scriptJson(provider)+',purpose:'+scriptJson(pending.purpose)+',profile:'+scriptJson(profile)+'},'+scriptJson(origin)+');window.close();</script></body></html>');
-    } catch(error) { fail(error.message); }
+    } catch(error) { await audit('callback_error',provider,pending.purpose,{reason:'oauth_exchange_failed'});fail(error.message); }
     return true;
   }
   const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);const purpose=url.searchParams.get('purpose')||'default';const tokenKey=provider+':'+purpose;
@@ -285,6 +306,7 @@ async function handleOAuth(req,res,url) {
     if(entry) {
       session.tokens.delete(tokenKey);
       try { await persistSessions(); } catch(error) { session.tokens.set(tokenKey,entry); throw error; }
+      await audit('disconnected',provider,purpose);
       try {
         const config=providerConfig(provider);
         const revoke=provider==='google'?'https://oauth2.googleapis.com/revoke':provider==='twitch'?'https://id.twitch.tv/oauth2/revoke':'https://discord.com/api/oauth2/token/revoke';
@@ -298,6 +320,13 @@ async function handleOAuth(req,res,url) {
 
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url||'/', 'http://localhost');
+
+  if(url.pathname==='/api/oauth/audit'&&req.method==='GET'){
+    const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);
+    if(!isAuditAdmin(session))return json(res,403,{error:'Acesso restrito: configure OAUTH_AUDIT_ADMIN_EMAILS e conecte uma conta administradora.'});
+    const requested=Number(url.searchParams.get('limit')||100);const limit=Number.isFinite(requested)&&Number.isInteger(requested)?Math.max(1,Math.min(500,requested)):100;
+    try{return json(res,200,{entries:await readAudit(limit)});}catch(error){return json(res,500,{error:'Falha ao consultar auditoria.'});}
+  }
   if(url.pathname.startsWith('/api/ptz/')) { try { if(await handlePTZ(req,res,url)) return; } catch(error) { json(res,500,{confirmed:false,error:error.message});return; } }
   if(url.pathname.startsWith('/api/oauth/')) {
     try { if(await handleOAuth(req,res,url)) return; } catch(error) { json(res,500,{error:error.message});return; }
