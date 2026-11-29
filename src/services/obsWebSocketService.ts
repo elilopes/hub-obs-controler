@@ -140,16 +140,16 @@ export class OBSWebSocketService {
     return { version: version.version, width, height, streaming: Boolean(status.streaming), recording: Boolean(status.recording) };
   }
 
-  public async verifyMultiRtmpPlugin(): Promise<boolean> { return this.verifyVendorInstalled('obs-multi-rtmp'); }
+  public async verifyMultiRtmpPlugin(): Promise<boolean> { return this.verifyVendorInstalled('sorayuki.multi_rtmp'); }
 
   public async getMultiRtmpOutputStatuses(): Promise<Array<{ id: string; name: string; streaming: boolean }>> {
-    const response = await this.callVendor('obs-multi-rtmp', 'GetOutputs');
-    const outputs = response.outputs ?? response.destinations;
+    const response = await this.callVendor('sorayuki.multi_rtmp', 'list_targets');
+    const outputs = response.targets ?? response.outputs ?? response.destinations;
     if (!Array.isArray(outputs) || outputs.length === 0) throw new Error('O plugin Multi-RTMP não forneceu a lista real de saídas; estado dos destinos permanece desconhecido.');
     return outputs.map((item: any) => {
       const id = String(item.id ?? item.key ?? item.name ?? '');
       const name = String(item.name ?? item.title ?? id);
-      const raw = item.streaming ?? item.outputActive ?? item.active;
+      const raw = item.streaming ?? item.is_streaming ?? item.outputActive ?? item.active;
       if (!id || typeof raw !== 'boolean') throw new Error('Resposta do Multi-RTMP sem identificador ou estado booleano por saída.');
       return { id, name, streaming: raw };
     });
