@@ -189,7 +189,7 @@ export class OBSWebSocketService {
     throw new Error('Aitum Vertical não confirmou '+(expectedStreaming?'início':'parada')+' em '+timeoutMs+'ms. '+lastError);
   }
 
-  public async waitForMultiRtmpTargetStates(expected: Array<{name:string;streaming:boolean}>, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean}>> {
+  public async waitForMultiRtmpTargetStates(expected: Array<{name:string;streaming:boolean}>, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean;enabled:boolean}>> {
     if(!expected.length) throw new Error('Nenhum destino foi informado para validação.');
     const deadline=Date.now()+timeoutMs;let lastError='';
     while(Date.now()<deadline) {
