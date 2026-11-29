@@ -18,7 +18,11 @@ Set these variables on the same server that hosts the Hub:
 - GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET.
 - TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET.
 - DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET.
+- OAUTH_TOKEN_ENCRYPTION_KEY: 64 hexadecimal characters (32 random bytes) used for AES-256-GCM encryption.
+- OAUTH_STORE_PATH: encrypted session file path. On Render with a persistent disk mounted at /var/data, use /var/data/oauth-sessions.enc.
 - NODE_ENV=production.
+
+Generate the encryption key with `openssl rand -hex 32` (Linux/macOS) or `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))` (PowerShell). Keep it only in the server environment; losing this key makes saved OAuth sessions unreadable.
 
 Register these exact redirect URIs in each provider developer console:
 
@@ -50,4 +54,4 @@ The Node server serves dist/ and handles OAuth routes on the same origin in prod
 - Access tokens are held only by the server and are not returned to the browser.
 - Disconnect attempts provider token revocation and clears the server session token.
 
-The current session/token store is in-memory and intended for a single Node instance. A multi-instance or restart-resilient production deployment should replace it with a shared encrypted session store (for example Redis) and add refresh-token rotation persistence. OAuth scopes may require provider app verification and user/admin consent.
+OAuth sessions and refresh tokens are persisted in an AES-256-GCM encrypted file. Use a persistent disk for OAUTH_STORE_PATH; ephemeral containers will lose the file on redeploy/restart. The current store is designed for a single Node instance; multi-instance deployments should use a shared encrypted store such as Redis or a database. OAuth scopes may require provider app verification and user/admin consent.
