@@ -897,6 +897,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       for (const provider of ['youtube','twitch','meet','discord'] as const) {
         merged[provider] = { ...defaults[provider], ...(merged[provider] || {}), clientId:'', clientSecret:'' };
       }
+      localStorage.setItem('central_hub_platform_api_creds', JSON.stringify(merged));
       return merged;
     } catch {
       return defaults;
