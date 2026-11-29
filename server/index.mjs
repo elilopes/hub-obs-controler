@@ -193,6 +193,22 @@ function grantedScopeList(scope) {
   return [];
 }
 
+async function revokeProviderToken(provider,config,accessToken) {
+  const body=new URLSearchParams({token:accessToken});
+  const headers={'content-type':'application/x-www-form-urlencoded'};
+  let endpoint;
+  if(provider==='google') endpoint='https://oauth2.googleapis.com/revoke';
+  else if(provider==='twitch') { endpoint='https://id.twitch.tv/oauth2/revoke'; body.set('client_id',config.clientId); }
+  else {
+    endpoint='https://discord.com/api/oauth2/token/revoke';
+    headers.authorization='Basic '+Buffer.from(config.clientId+':'+config.clientSecret).toString('base64');
+    body.set('token_type_hint','access_token');
+  }
+  const response=await fetch(endpoint,{method:'POST',headers,body});
+  if(!response.ok) throw new Error('O provedor não confirmou a revogação do token (HTTP '+response.status+').');
+  return true;
+}
+
 async function refreshTokenIfNeeded(provider, config, entry) {
   if (entry.expiresAt > Date.now() + 60000) return entry;
   if (!entry.refreshToken) return null;
@@ -231,8 +247,7 @@ async function handlePTZ(req,res,url){
   const match=url.pathname.match(/^\/api\/ptz\/(up|down|left|right|zoom_in|zoom_out|zoom_stop|stop|reset|focus_auto)$/);
   if(!match||req.method!=='POST')return false;
   try{
-    const origin=req.headers.origin;
-    if(!origin||new URL(origin).host!==req.headers.host)throw new Error('Origem da solicitação PTZ não autorizada.');
+    if(!sameOriginRequest(req))throw new Error('Origem da solicitação PTZ não autorizada.');
     const sid=sessionId(req,res);
     const session=sessions.get(sid);
     if(!session)throw new Error('Sessão do Hub inválida.');
@@ -327,7 +342,7 @@ async function handleOAuth(req,res,url) {
   if(action==='status'&&req.method==='GET') {
     let entry=session?.tokens.get(tokenKey);
     if(!entry) return json(res,200,{connected:false,provider,purpose});
-    try { const oldExpiry=entry.expiresAt; entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry); if(entry&&entry.expiresAt!==oldExpiry) await persistSessions(); } catch { entry=null; }
+    try { const oldExpiry=entry.expiresAt; entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry); if(entry&&entry.expiresAt!==oldExpiry) { session.tokens.set(tokenKey,entry); await persistSessions(); } } catch { entry=null; }
     if(!entry) { session?.tokens.delete(tokenKey); if(session) await persistSessions(); return json(res,200,{connected:false,provider,purpose}); }
     return json(res,200,{connected:true,provider,profile:entry.profile,expiresAt:entry.expiresAt,scope:entry.scope,purpose:entry.purpose});
   }
@@ -339,12 +354,13 @@ async function handleOAuth(req,res,url) {
       try { await persistSessions(); } catch(error) { session.tokens.set(tokenKey,entry); throw error; }
       await audit('disconnected',provider,purpose);
       try {
-        const config=providerConfig(provider);
-        const revoke=provider==='google'?'https://oauth2.googleapis.com/revoke':provider==='twitch'?'https://id.twitch.tv/oauth2/revoke':'https://discord.com/api/oauth2/token/revoke';
-        await fetch(revoke,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:entry.accessToken,client_id:config.clientId,client_secret:config.clientSecret})});
-      } catch {}
+        await revokeProviderToken(provider,providerConfig(provider),entry.accessToken);
+      } catch(error) {
+        await audit('callback_error',provider,purpose,{reason:'provider_error'});
+        return json(res,502,{connected:false,provider,purpose,revoked:false,error:'A conexão foi removida do Hub, mas o provedor não confirmou a revogação. Revogue o acesso também no portal oficial do provedor.'});
+      }
     }
-    return json(res,200,{connected:false,provider,purpose});
+    return json(res,200,{connected:false,provider,purpose,revoked:!!entry});
   }
   return false;
 }
