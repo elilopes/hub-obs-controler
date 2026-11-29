@@ -552,7 +552,9 @@ export default function App() {
         const sceneName = await obsService.getCurrentScene();
         const item = (await obsService.getSceneItems(sceneName)).find(entry => entry.sourceName === sceneTransform.sourceName);
         if (!item) throw new Error('A fonte ' + sceneTransform.sourceName + ' não está na cena ativa.');
-        const current = await obsService.getSceneItemTransform(sceneName, item.sceneItemId);
+        const currentRaw = await obsService.getSceneItemTransform(sceneName, item.sceneItemId);
+        const transformKeys = ['positionX','positionY','rotation','scaleX','scaleY','alignment','boundsType','boundsAlignment','boundsWidth','boundsHeight','cropLeft','cropRight','cropTop','cropBottom'];
+        const current = Object.fromEntries(transformKeys.filter(key => key in currentRaw).map(key => [key, currentRaw[key]]));
         transformRollback = { sceneName, sceneItemId: item.sceneItemId, transform: current };
         const key = sceneName + '::' + sceneTransform.sourceName;
         const hadOriginal = Boolean(maskOriginalTransforms[key]);
