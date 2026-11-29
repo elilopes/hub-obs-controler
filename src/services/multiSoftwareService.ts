@@ -70,7 +70,7 @@ export class MultiSoftwareService {
   }
   private rejectPending(_id:BroadcastSoftwareId,error:Error){for(const [key,p] of this.pending){window.clearTimeout(p.timer);p.reject(error);this.pending.delete(key);}}
   private async rpc(id:BroadcastSoftwareId,payload:any,timeoutMs=5000):Promise<any>{
-    this.assertConnected(id);const ws=this.sockets.get(id);if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error(`Canal WebSocket de ${id} não está aberto.`);
+    if(!this.configs[id].connected&&!this.configs[id].connecting)throw new Error(`${this.configs[id].name} não está conectado.`);const ws=this.sockets.get(id);if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error(`Canal WebSocket de ${id} não está aberto.`);
     const requestId=String(payload.id??payload.requestId??Date.now());payload.id=requestId;
     const result=new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{this.pending.delete(requestId);reject(new Error(`Sem confirmação do ${this.configs[id].name} para a solicitação ${requestId}.`));},timeoutMs);this.pending.set(requestId,{resolve,reject,timer});});
     ws.send(id==='streamlabs'?JSON.stringify([JSON.stringify(payload)]):JSON.stringify(payload));return result;
