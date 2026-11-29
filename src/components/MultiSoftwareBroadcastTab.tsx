@@ -620,19 +620,21 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               </h4>
               <div className="grid grid-cols-4 gap-2">
                 {[1, 2, 3, 4].map((ov) => {
-                  const isActive = vmixOverlays[ov];
+                  const isKnown = typeof vmixOverlays[ov] === 'boolean';
+                  const isActive = vmixOverlays[ov] === true;
                   return (
                     <button
                       key={ov}
                       type="button"
                       onClick={() => handleVMixToggleOverlay(ov)}
-                      className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer border ${
+                      disabled={!isKnown}
+                      className={`py-2 rounded-lg text-xs font-bold transition border ${!isKnown ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${
                         isActive
                           ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                           : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                       }`}
                     >
-                      Overlay {ov} {isActive ? 'ON' : 'OFF'}
+                      Overlay {ov} {!isKnown ? 'DESCONHECIDO' : isActive ? 'ON' : 'OFF'}
                     </button>
                   );
                 })}
