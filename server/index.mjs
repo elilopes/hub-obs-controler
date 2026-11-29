@@ -148,7 +148,7 @@ async function handleOAuth(req,res,url) {
     pendingStates.delete(state);
     const sid=cookieValue(req,'hub_session');
     const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : '';
-    const fail=(message)=>{res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><title>OAuth falhou</title><p>Autenticação não concluída: '+String(message).replace(/[<>]/g,'')+'</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+scriptJson(provider)+',error:'+scriptJson(String(message))+'},'+scriptJson(origin)+');</script>');};
+    const fail=(message)=>{res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><title>OAuth falhou</title><p>Autenticação não concluída: '+String(message).replace(/[<>]/g,'')+'</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+scriptJson(provider)+',error:'+scriptJson(String(message))+'},'+scriptJson(origin)+');window.close();</script>');};
     if(!pending||pending.provider!==provider||!safeEqual(pending.sid,sid)||Date.now()-pending.createdAt>10*60*1000) return fail('State OAuth inválido, expirado ou sessão divergente.');
     if(url.searchParams.has('error')) return fail(url.searchParams.get('error_description')||url.searchParams.get('error'));
     try {
