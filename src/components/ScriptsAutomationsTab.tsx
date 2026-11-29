@@ -56,7 +56,7 @@ export const ScriptsAutomationsTab: React.FC<ScriptsAutomationsTabProps> = ({
   const toggleLiveFx = async (fx: keyof typeof liveFxState) => {
     const enabled = !liveFxState[fx];
     try { await onApplyVisualEffect({ [fx === 'applaud' ? 'applause' : fx]: enabled }); setLiveFxState(prev => ({ ...prev, [fx]: enabled })); }
-    catch (error) { onTriggerScriptSim('live_fx_error', error instanceof Error ? error.message : String(error)); }
+    catch { /* OBS error is already reported by the App; never activate a local-only preview. */ }
   };
 
   const scriptsData: PopularScriptItem[] = [
@@ -698,7 +698,7 @@ Perspective = 800.0`,
         )}
       </div>
 
-      <StudioEffectsSuite onNotify={(msg) => onTriggerScriptSim('fx', msg)} onApplyEffect={onApplyVisualEffect} sourceNames={sourceNames} />
+      <StudioEffectsSuite onApplyEffect={onApplyVisualEffect} sourceNames={sourceNames} />
 
       {/* Filter and Search Bar */}
       <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
