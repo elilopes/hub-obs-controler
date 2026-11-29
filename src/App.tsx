@@ -628,34 +628,13 @@ export default function App() {
     liveConfig: LiveQualityConfig,
     recordConfig: RecordQualityConfig
   ): Promise<boolean> => {
-    if (obsConfig.mode === 'direct') {
-      try {
-        const fpsNum = Math.round(liveConfig.fps * 100);
-        const fpsDen = 100;
-        await obsService.setVideoSettings(
-          fpsNum,
-          fpsDen,
-          liveConfig.width,
-          liveConfig.height,
-          liveConfig.width,
-          liveConfig.height
-        );
-      } catch (err) {
-        console.warn('SetVideoSettings direct call warning:', err);
-      }
-    }
-
-    setStats((prev) => ({
-      ...prev,
-      bitrate: liveConfig.bitrate,
-      fps: liveConfig.fps,
-    }));
-
-    setStatusMessage({
-      text: `✅ Qualidade de Vídeo gravada: Live ${liveConfig.width}x${liveConfig.height} @ ${liveConfig.fps}fps (${liveConfig.bitrate} kbps) | Gravação ${recordConfig.format.toUpperCase()} (${recordConfig.qualityMode === 'cqp' ? `CQP ${recordConfig.cqpLevel}` : `${recordConfig.bitrate} kbps`})`,
-      color: '#16a34a',
-    });
-    return true;
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      if (type === 'record') throw new Error('Este formulário ainda não envia as configurações de encoder/gravação para o OBS.');
+      await obsService.setVideoSettings(Math.round(liveConfig.fps * 100),100,liveConfig.width,liveConfig.height,liveConfig.width,liveConfig.height);
+      setStatusMessage({ text: `OBS confirmou resolução ${liveConfig.width}x${liveConfig.height} e ${liveConfig.fps} FPS. Bitrate e encoder não foram alterados por esta solicitação.`, color: '#16a34a' });
+      return true;
+    } catch (err) { setStatusMessage({ text: `Falha ao aplicar qualidade: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
   };
 
   const handleTriggerScriptSim = (scriptId: string, name: string) => {
