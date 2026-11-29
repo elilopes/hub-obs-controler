@@ -36,7 +36,7 @@ npm run build
 npm start
 ```
 
-For local development, run npm run dev and npm run dev:oauth in separate terminals. Vite forwards /api requests to the OAuth server on port 3001.
+For local development, copy .env.example to .env, set PUBLIC_URL=http://localhost:3000 and configure the provider client IDs/secrets. Register the localhost callback URLs in each provider console. Then run npm run dev and npm run dev:oauth in separate terminals. Vite forwards /api requests to the OAuth server on port 3001.
 
 The Node server serves dist/ and handles OAuth routes on the same origin in production. Do not deploy this as a static-only site; the OAuth callback requires the Node server.
 
