@@ -801,7 +801,7 @@ export const TickerOverlayTab: React.FC<TickerOverlayTabProps> = ({
                     HUB PREVIEW
                   </span>
                   <span className="text-[10px] font-mono text-slate-300 bg-black/60 px-2 py-0.5 rounded">
-                    1080p
+                    Layout 1080p
                   </span>
                 </div>
               </div>
