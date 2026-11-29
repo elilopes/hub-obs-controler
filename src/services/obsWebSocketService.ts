@@ -211,7 +211,7 @@ export class OBSWebSocketService {
     if (status.success !== true || typeof status.streaming !== 'boolean' || typeof status.recording !== 'boolean') throw new Error('Aitum Vertical não confirmou o estado do canvas '+width+'x'+height+'.');
     const version = await this.callVendor('aitum-vertical-canvas','version');
     if (version.success !== true || typeof version.version !== 'string') throw new Error('Versão do Aitum Vertical não foi confirmada.');
-    return {version:version.version,scene,streaming:Boolean(status.streaming),recording:Boolean(status.recording)};
+    return {version:version.version,scene,streaming:status.streaming,recording:status.recording};
   }
 
   public async verifyAitumVerticalCanvas(width = 1080, height = 1920): Promise<{ version: string; width: number; height: number; streaming: boolean; recording: boolean }> {
