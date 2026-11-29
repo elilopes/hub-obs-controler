@@ -173,7 +173,7 @@ export class MultiSoftwareService {
     const result=fn(...args);if(result&&typeof result.then==='function')await result;this.log('meld',method,JSON.stringify(args));return{success:true,message:'Comando '+method+' aceito pela API do Meld Studio.',result};
   }
   public async sendStreamerBotAction(actionNameOrId:string,args:Record<string,any>={}):Promise<{success:boolean;message:string}>{
-    const result=await this.rpc('streamerbot',{request:'DoAction',id:`sb-${Date.now()}`,action:{name:actionNameOrId},args});this.log('streamerbot',`DoAction: ${actionNameOrId}`,JSON.stringify(result));return{success:true,message:`Streamer.bot confirmou a ação "${actionNameOrId}".`};
+    const available=await this.getStreamerBotActions();if(!available.some(a=>a.id===actionNameOrId||a.name===actionNameOrId))throw new Error("Ação '"+actionNameOrId+"' não existe na lista atual do Streamer.bot.");const result=await this.rpc('streamerbot',{request:'DoAction',id:'sb-'+Date.now(),action:{name:actionNameOrId},args});if(result.status!=='ok')throw new Error(result.error||'Streamer.bot não confirmou a execução da ação.');this.log('streamerbot','DoAction: '+actionNameOrId,JSON.stringify(result));return{success:true,message:'Streamer.bot confirmou a ação "'+actionNameOrId+'".'};
   }
 }
 export const multiSoftwareService=new MultiSoftwareService();
