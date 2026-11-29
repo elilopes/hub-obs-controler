@@ -360,7 +360,7 @@ export default function App() {
   }, [activeProfile, handleConnectProfile]);
 
   // Telemetry is sourced exclusively from OBS WebSocket events and GetStats.
-  useEffect(()=>{eventAutomationService.setRules(rules);if(obsConfig.connected&&obsConfig.mode==='direct')eventAutomationService.start();else eventAutomationService.stop();return()=>eventAutomationService.stop();},[rules,obsConfig.connected,obsConfig.mode]);
+  useEffect(()=>{eventAutomationService.setRules(rules);if(obsConfig.connected&&obsConfig.mode==='direct'&&isMonitoring)eventAutomationService.start();else eventAutomationService.stop();return()=>eventAutomationService.stop();},[rules,obsConfig.connected,obsConfig.mode,isMonitoring]);
 
   // Actions
   const handleRefreshSceneSources=async()=>{
