@@ -36,6 +36,7 @@ interface MediaAudioTabProps {
   onToggleSmartDucking: (voiceInput:string,musicInput:string,enabled:boolean) => void;
   audioMeterLevel?: number;
   audioSourceName?: string;
+  onApplyCompressor:(sourceName:string,settings:{threshold:number;ratio:number;attack_time:number;release_time:number})=>Promise<void>;
   onControlVideo: (action: 'play' | 'pause' | 'restart') => void;
   onAdvanceSlide: () => void;
   onPreviousSlide: () => void;
@@ -51,6 +52,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
   onToggleSmartDucking,
   audioMeterLevel=0,
   audioSourceName='Mic/Aux',
+  onApplyCompressor,
   onControlVideo,
   onAdvanceSlide,
   onPreviousSlide,
@@ -657,7 +659,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
 
               <button
                 type="button"
-                onClick={() => showAudioNotification('✅ Configuração de Áudio Monitor aplicada no OBS Studio!')}
+                onClick={async () => { try { await onApplyCompressor(audioSourceName,{threshold:compressorThreshold,ratio:compressorRatio,attack_time:compressorAttack,release_time:compressorRelease});showAudioNotification('Parâmetros do compressor confirmados pelo OBS.'); } catch(error) { showAudioNotification('Falha ao aplicar compressor: '+(error instanceof Error?error.message:String(error))); } }}
                 className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
