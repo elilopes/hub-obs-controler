@@ -101,6 +101,13 @@ export const MultiSoftwareBroadcastTab: React.FC<{simulationMode?:boolean}> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!simulationMode) return;
+    (Object.keys(multiSoftwareService.configs) as BroadcastSoftwareId[]).forEach(id => multiSoftwareService.disconnectSoftware(id));
+    setConfigs(prev => Object.fromEntries(Object.entries(prev).map(([id,config]) => [id,{...config,connected:false,connecting:false,isSimulated:false}])) as Record<BroadcastSoftwareId,SoftwareConnectionConfig>);
+    setStatusNotification('SIMULAÇÃO: conexões reais com programas externos foram encerradas.');
+  }, [simulationMode]);
+
   const currentConfig = configs[selectedSoftware];
 
   // Ações de Conexão
