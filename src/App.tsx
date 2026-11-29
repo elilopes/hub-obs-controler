@@ -579,9 +579,11 @@ export default function App() {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
       const nextState = !isVirtualCamActive;
       if (nextState) await obsService.startVirtualCam(); else await obsService.stopVirtualCam();
-      setIsVirtualCamActive(nextState);
-      setStatusMessage({ text: nextState ? 'OBS confirmou a ativação da câmera virtual.' : 'OBS confirmou a desativação da câmera virtual.', color: '#16a34a' });
-    } catch (err) { setStatusMessage({ text: `Falha na câmera virtual: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
+      const confirmed = await obsService.getVirtualCamStatus();
+      if (confirmed !== nextState) throw new Error('OBS não confirmou o estado solicitado da câmera virtual.');
+      setIsVirtualCamActive(confirmed);
+      setStatusMessage({ text: confirmed ? 'OBS confirmou a ativação da câmera virtual.' : 'OBS confirmou a desativação da câmera virtual.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: 'Falha na câmera virtual: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); }
   };
 
   const handleExecuteCrossStreamCopy = (payload: CrossStreamCopyPayload) => {
@@ -664,16 +666,15 @@ export default function App() {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
       if (type === 'record') throw new Error('Este formulário ainda não envia as configurações de encoder/gravação para o OBS.');
       await obsService.setVideoSettings(Math.round(liveConfig.fps * 100),100,liveConfig.width,liveConfig.height,liveConfig.width,liveConfig.height);
-      setStatusMessage({ text: `OBS confirmou resolução ${liveConfig.width}x${liveConfig.height} e ${liveConfig.fps} FPS. Bitrate e encoder não foram alterados por esta solicitação.`, color: '#16a34a' });
+      const actual = await obsService.getVideoSettings();
+      if(actual.outputWidth!==liveConfig.width||actual.outputHeight!==liveConfig.height||actual.fpsNumerator!==Math.round(liveConfig.fps*100)||actual.fpsDenominator!==100) throw new Error('OBS não confirmou os parâmetros de vídeo solicitados.');
+      setStatusMessage({ text: 'OBS confirmou resolução '+actual.outputWidth+'x'+actual.outputHeight+' e '+(actual.fpsNumerator/actual.fpsDenominator)+' FPS. Bitrate e encoder não foram alterados.', color: '#16a34a' });
       return true;
     } catch (err) { setStatusMessage({ text: `Falha ao aplicar qualidade: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
   };
 
   const handleTriggerScriptSim = (scriptId: string, name: string) => {
-    setStatusMessage({
-      text: `✨ Script acionado no OBS: "${name}" (${scriptId})`,
-      color: '#9333ea',
-    });
+    setStatusMessage({ text: 'SIMULAÇÃO: script "'+name+'" ('+scriptId+') não foi executado no OBS. Integração de scripts ainda não conectada.', color: '#d97706' });
   };
 
   const handleTestConnection = async (profile: StudioProfile): Promise<{ success: boolean; message: string }> => {
