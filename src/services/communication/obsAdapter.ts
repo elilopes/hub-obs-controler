@@ -24,6 +24,12 @@ export class OBSStudioAdapter implements StudioAdapter {
     if(!filter||filter.filterEnabled!==enabled) throw new Error('OBS não confirmou o filtro '+filterName+'.');
     return filter;
   }
+  async addMediaSource(sceneName:string,sourceName:string,filePath:string){
+    await obsService.createMediaSource(sceneName,sourceName,filePath);
+    const source=await obsService.getInputSettings(sourceName);
+    if(source.inputKind!=='ffmpeg_source'||source.inputSettings?.local_file!==filePath)throw new Error('Fonte de mídia não confirmada pelo OBS.');
+    return source;
+  }
   async setSceneItemVisibility(sceneName:string,sceneItemId:number,enabled:boolean){
     await obsService.setSceneItemEnabled(sceneName,sceneItemId,enabled);
     const items=await obsService.getSceneItems(sceneName);
