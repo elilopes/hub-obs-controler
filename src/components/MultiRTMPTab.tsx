@@ -422,7 +422,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
           </div>
 
           <p className="text-xs text-slate-500 mb-4">
-            Verifica a API do Aitum Vertical e confirma a existência do canvas 1080x1920. A API pública do plugin consultada não expõe um comando SyncCanvas; por isso o Hub não declara sincronização sem confirmação.
+            Sincroniza a cena ativa do OBS com o canvas vertical Aitum 1080x1920 usando switch_scene e confirma o resultado consultando current_scene e status.
           </p>
 
           {/* 9:16 Canvas Mockup Frame */}
@@ -456,7 +456,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
               className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-lg transition border border-slate-300 flex items-center justify-center gap-2"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>{isSyncing ? 'Sincronizando Resolução...' : 'Verificar Canvas Vertical (Aitum)'}</span>
+              <span>{isSyncing ? 'Sincronizando Resolução...' : 'Sincronizar Cena Vertical (Aitum)'}</span>
             </button>
 
             {aitumStreaming ? (
