@@ -265,6 +265,7 @@ export default function App() {
           setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
         }
         try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){console.warn('Mixer inicial não disponível:',error);}
+        try { const filters=await obsService.getSourceFilters('Mic/Aux');if(filters.length)setFiltersEnabled(filters.every(filter=>filter.filterEnabled)); } catch(error){console.warn('Filtros iniciais não disponíveis:',error);}
         setObsConfig((prev) => ({
           ...prev,
           connected: true,
@@ -917,6 +918,24 @@ export default function App() {
                 catch(err){setStatusMessage({text:'Falha nos filtros OBS: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
               }}
               smartDucking={smartDucking}
+              onApplyCompressor={async (sourceName,settings) => {
+                if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');
+                const filters=await obsService.getSourceFilters(sourceName);
+                const compressor=filters.find(filter=>filter.filterKind==='compressor_filter');
+                if(!compressor)throw new Error('A fonte '+sourceName+' não possui filtro Compressor nativo. Adicione-o no OBS e tente novamente.');
+                const previous=compressor.filterSettings;
+                try {
+                  await obsService.setSourceFilterSettings(sourceName,compressor.filterName,settings);
+                  const actual=(await obsService.getSourceFilters(sourceName)).find(filter=>filter.filterName===compressor.filterName);
+                  for(const key of Object.keys(settings) as Array<keyof typeof settings>)if(Number(actual?.filterSettings[key])!==settings[key])throw new Error('OBS não confirmou o parâmetro '+key+'.');
+                } catch(error) {
+                  await obsService.setSourceFilterSettings(sourceName,compressor.filterName,previous);
+                  const restored=(await obsService.getSourceFilters(sourceName)).find(filter=>filter.filterName===compressor.filterName);
+                  if(!restored||Object.keys(previous).some(key=>JSON.stringify(restored.filterSettings[key])!==JSON.stringify(previous[key])))throw new Error('Falha ao aplicar o compressor e ao restaurar as configurações anteriores.');
+                  throw error;
+                }
+                setStatusMessage({text:'Compressor '+compressor.filterName+' atualizado e verificado no OBS.',color:'#16a34a'});
+              }}
               onToggleSmartDucking={async (voiceInput,musicInput,enabled) => {
                 try { if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');if(enabled){smartDuckingController.configure({voiceInput,musicInput,thresholdDb:-32,duckDb:-15,attackMs:120,releaseMs:800,enabled:true});await smartDuckingController.start();}else await smartDuckingController.stop();setSmartDucking(enabled);setStatusMessage({text:enabled?'Smart Ducking ativo: medição real de '+voiceInput+' controla '+musicInput+'.':'Smart Ducking desativado; volume original da música restaurado e confirmado.',color:'#16a34a'}); }
                 catch(err){setStatusMessage({text:'Falha Smart Ducking: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
