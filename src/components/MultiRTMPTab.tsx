@@ -50,8 +50,8 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
   onStartAitumVertical,
   onStopAitumVertical,
   aitumStreaming,
-  activeStreamKey = 'cgwr-kmv8-11fh-aaws-a51r',
-  streamKeyLabel = 'YouTube Live Principal',
+  activeStreamKey = '',
+  streamKeyLabel = 'Nenhuma conta autenticada',
   onExecuteCrossCopy,
   pluginStatus = { multiRtmp: 'unknown', aitum: 'unknown' },
 }) => {
@@ -78,7 +78,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
         name: 'YouTube Live (Google OAuth2)',
         platform: 'youtube',
         server: 'rtmp://a.rtmp.youtube.com/live2',
-        key: 'cgwr-kmv8-11fh-aaws-a51r',
+        key: activeStreamKey,
       };
     }
     if (crossSource === 'instagram') {
@@ -86,7 +86,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
         name: 'Instagram Live (Meta RTMPS)',
         platform: 'instagram',
         server: 'rtmps://live-upload.instagram.com:443/rtmp/',
-        key: 'live_891234710293_mX9aB8c7D6e5F4g3H2',
+        key: '',
       };
     }
     if (crossSource === 'custom') {
@@ -94,14 +94,14 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
         name: 'Servidor / Perfil Customizado',
         platform: 'custom',
         server: customCrossServer || 'rtmp://localhost/live',
-        key: customCrossKey || 'stream_custom_key_relay',
+        key: customCrossKey,
       };
     }
     return {
       name: streamKeyLabel || 'Transmissão Ativa no Hub',
       platform: 'youtube',
       server: 'rtmp://a.rtmp.youtube.com/live2',
-      key: activeStreamKey || 'cgwr-kmv8-11fh-aaws-a51r',
+      key: activeStreamKey,
     };
   };
 
@@ -126,6 +126,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
 
   const handleConfirmCrossCopy = () => {
     const src = getSourceDetails();
+    if (!src.server || !src.key) { setCrossFeedback('Operação bloqueada: autentique a conta ou informe uma chave RTMP real. Nenhuma configuração foi alterada.'); return; }
     if (onExecuteCrossCopy) {
       onExecuteCrossCopy({
         sourceName: src.name,
