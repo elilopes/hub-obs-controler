@@ -260,6 +260,11 @@ export default function App() {
           multiRtmp: pluginChecks[0].status === 'fulfilled' ? 'installed' : 'missing',
           aitum: pluginChecks[1].status === 'fulfilled' ? 'installed' : 'missing',
         });
+        if(pluginChecks[0].status==='fulfilled'){
+          const outputs=await obsService.getMultiRtmpOutputStatuses();
+          setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
+        }
+        try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){console.warn('Mixer inicial não disponível:',error);}
         setObsConfig((prev) => ({
           ...prev,
           connected: true,
@@ -498,13 +503,25 @@ export default function App() {
     } catch (err) { setStatusMessage({ text: `Falha ao aplicar perfil: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
-  const handleAddDestination = (dest: Omit<RTMPDestination, 'id'>) => {
-    setDestinations((prev) => [...prev, { ...dest, id: `dest-${Date.now()}` }]);
-    setStatusMessage({ text: `Destino RTMP "${dest.name}" adicionado!`, color: '#16a34a' });
+  const handleAddDestination = async (dest: Omit<RTMPDestination, 'id'>) => {
+    try {
+      if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('Conecte ao OBS em Produção Real.');
+      await obsService.verifyMultiRtmpPlugin();
+      const created=await obsService.addMultiRtmpTarget(dest.name,dest.server,dest.key,'RTMP');
+      const outputs=await obsService.getMultiRtmpOutputStatuses();
+      setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
+      setStatusMessage({text:'Destino '+created.name+' criado e configuração de servidor/chave confirmada pelo plugin Multi-RTMP.',color:'#16a34a'});
+    } catch(err){setStatusMessage({text:'Falha ao adicionar destino Multi-RTMP: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
-  const handleDeleteDestination = (id: string) => {
-    setDestinations((prev) => prev.filter((d) => d.id !== id));
+  const handleDeleteDestination = async (id: string) => {
+    try {
+      if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('Conecte ao OBS em Produção Real.');
+      await obsService.deleteMultiRtmpTarget(id);
+      const outputs=await obsService.getMultiRtmpOutputStatuses();
+      setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
+      setStatusMessage({text:'Destino removido e ausência confirmada pelo plugin.',color:'#16a34a'});
+    } catch(err){setStatusMessage({text:'Falha ao remover destino: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
   const runVendorAction = async (vendor: string, request: string, successText: string) => {
@@ -517,24 +534,25 @@ export default function App() {
   const handleStartAllRTMP = async () => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
-      if (!destinations.length || !destinations.some(d=>d.enabled)) throw new Error('Nenhum destino habilitado foi configurado.');
       await obsService.verifyMultiRtmpPlugin();
+      const before=await obsService.getMultiRtmpOutputStatuses();
+      if(!before.length)throw new Error('O plugin não possui destinos configurados.');
       await obsService.callVendor('sorayuki.multi_rtmp','start_all');
-      await obsService.waitForMultiRtmpTargetStates(destinations.map(d=>({name:d.name,streaming:d.enabled})));
-      const actual=await obsService.getMultiRtmpOutputStatuses();
-      setDestinations(prev=>prev.map(d=>({...d,status:actual.find(o=>o.name.toLowerCase()===d.name.toLowerCase())?.streaming?'streaming':'idle'})));
-      setStatusMessage({text:'Todos os destinos habilitados foram confirmados transmitindo.',color:'#16a34a'});
+      const actual=await obsService.waitForMultiRtmpTargetStates(before.map(d=>({name:d.name,streaming:true})));
+      setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:'streaming'})));
+      setStatusMessage({text:'Todos os '+actual.length+' destinos reais do plugin foram confirmados transmitindo.',color:'#16a34a'});
     } catch(err) { setStatusMessage({text:'Falha ao confirmar destinos: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
   };
   const handleStopAllRTMP = async () => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
       await obsService.verifyMultiRtmpPlugin();
+      const before=await obsService.getMultiRtmpOutputStatuses();
+      if(!before.length)throw new Error('O plugin não possui destinos configurados.');
       await obsService.callVendor('sorayuki.multi_rtmp','stop_all');
-      if (!destinations.length) throw new Error('Nenhum destino foi configurado.');
-      await obsService.waitForMultiRtmpTargetStates(destinations.map(d=>({name:d.name,streaming:false})));
-      setDestinations(prev=>prev.map(d=>({...d,status:'idle'})));
-      setStatusMessage({text:'Parada confirmada em todos os destinos retornados pelo plugin.',color:'#16a34a'});
+      const actual=await obsService.waitForMultiRtmpTargetStates(before.map(d=>({name:d.name,streaming:false})));
+      setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:'idle'})));
+      setStatusMessage({text:'Parada confirmada em todos os '+actual.length+' destinos reais do plugin.',color:'#16a34a'});
     } catch(err) { setStatusMessage({text:'Falha ao confirmar parada: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
   };
   const handleSyncAitum = async () => {
@@ -873,10 +891,19 @@ export default function App() {
                 try {
                   if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado. Controle de áudio real indisponível.');
                   const dbVal = val === 0 ? -100 : (val / 100) * 60 - 60;
-                  await obsService.setVolume('Mic/Aux', dbVal);
-                  await obsService.setInputMute('Mic/Aux', val === 0);
-                  const [actualDb, actualMute] = await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);
-                  if (Math.abs(actualDb-dbVal)>0.2 || actualMute!==(val===0)) throw new Error('OBS não confirmou volume e mute solicitados.');
+                  const [previousDb,previousMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);
+                  try {
+                    await obsService.setVolume('Mic/Aux', dbVal);
+                    await obsService.setInputMute('Mic/Aux', val === 0);
+                    const [actualDb, actualMute] = await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);
+                    if (Math.abs(actualDb-dbVal)>0.2 || actualMute!==(val===0)) throw new Error('OBS não confirmou volume e mute solicitados.');
+                  } catch(operationError) {
+                    await obsService.setVolume('Mic/Aux',previousDb);
+                    await obsService.setInputMute('Mic/Aux',previousMute);
+                    const [rollbackDb,rollbackMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);
+                    if(Math.abs(rollbackDb-previousDb)>0.2||rollbackMute!==previousMute)throw new Error('Falha na operação e também na restauração do mixer; verifique o estado diretamente no OBS.');
+                    throw operationError;
+                  }
                   setVolume(val);
                   if (val === 0) setStatusMessage({ text: 'OBS confirmou microfone silenciado.', color: '#16a34a' });
                   else setStatusMessage({ text: 'OBS confirmou volume '+val+'% ('+dbVal.toFixed(1)+' dB).', color: '#16a34a' });
@@ -886,7 +913,7 @@ export default function App() {
               audioMeterLevel={audioMeterLevel}
               audioSourceName="Mic/Aux"
               onToggleFilters={async (sourceName,enabled) => {
-                try { if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');const filters=await obsService.getSourceFilters(sourceName);if(!filters.length)throw new Error('Nenhum filtro real encontrado na fonte '+sourceName+'.');for(const filter of filters)await obsAdapter.setFilterEnabled(sourceName,filter.filterName,enabled);const verified=await obsService.getSourceFilters(sourceName);if(verified.some(filter=>filter.filterEnabled!==enabled))throw new Error('Nem todos os filtros foram confirmados.');setFiltersEnabled(enabled);setStatusMessage({text:'OBS confirmou '+verified.length+' filtros '+(enabled?'ativados':'desativados')+' em '+sourceName+'.',color:'#16a34a'}); }
+                try { if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');const filters=await obsService.getSourceFilters(sourceName);if(!filters.length)throw new Error('Nenhum filtro real encontrado na fonte '+sourceName+'.');try{for(const filter of filters)if(filter.filterEnabled!==enabled)await obsAdapter.setFilterEnabled(sourceName,filter.filterName,enabled);const verified=await obsService.getSourceFilters(sourceName);if(verified.some(filter=>filter.filterEnabled!==enabled))throw new Error('Nem todos os filtros foram confirmados.');}catch(operationError){for(const filter of filters)await obsService.setSourceFilterEnabled(sourceName,filter.filterName,filter.filterEnabled);const restored=await obsService.getSourceFilters(sourceName);if(restored.some(item=>filters.find(old=>old.filterName===item.filterName)?.filterEnabled!==item.filterEnabled))throw new Error('Falha ao aplicar filtros e ao restaurar os estados anteriores.');throw operationError;}setFiltersEnabled(enabled);setStatusMessage({text:'OBS confirmou '+filters.length+' filtros '+(enabled?'ativados':'desativados')+' em '+sourceName+'.',color:'#16a34a'}); }
                 catch(err){setStatusMessage({text:'Falha nos filtros OBS: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
               }}
               smartDucking={smartDucking}
