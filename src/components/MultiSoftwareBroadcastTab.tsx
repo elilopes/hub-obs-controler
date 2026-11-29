@@ -160,7 +160,6 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   const handlePrismSelectScene = (sceneId: string, name: string) => reportAction(async () => { const result=await multiSoftwareService.sendPrismCommand('SetCurrentProgramScene',{sceneName:name}); setPrismActiveScene(sceneId); return result; });
 
   // Wirecast
-  const handleWirecastSelectShot = (shotId: string, layer: number) => reportAction(async () => { const result=await multiSoftwareService.sendWirecastCommand(`/api/v1/layers/${layer}/shots/${shotId}/go`); setWirecastLayers(prev=>prev.map(s=>s.shotId===shotId?{...s,isActive:true}:s.layer===layer?{...s,isActive:false}:s)); return result; });
 
   // Streamer.bot
   const handleStreamerBotAction = (actionName: string) => reportAction(()=>multiSoftwareService.sendStreamerBotAction(actionName));
@@ -935,80 +934,9 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
       {/* 4. MESA WIRECAST (LAYERS & SHOTS REST API)                                */}
       {/* ========================================================================= */}
       {selectedSoftware === 'wirecast' && (
-        <div className="space-y-6 animate-in fade-in">
-          
-          <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-5 space-y-4">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2">
-                <div className="p-2 rounded-lg bg-purple-100 text-purple-800">
-                  <Layers className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-slate-900 text-sm">
-                    Telestream Wirecast — API de controle não confirmada
-                  </h4>
-                  <span className="text-[11px] text-slate-500">
-                    Nenhuma API local pública compatível foi identificada. Os controles foram desativados para evitar comandos fictícios.
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setWirecastAutoLive(!wirecastAutoLive)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer border ${
-                    wirecastAutoLive
-                      ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                      : 'bg-slate-50 text-slate-700 border-slate-200'
-                  }`}
-                >
-                  Modo AutoLive: {wirecastAutoLive ? 'ATIVO (1 Clique)' : 'MANUAL (Clique GO)'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => reportAction(() => multiSoftwareService.sendWirecastCommand('/api/v1/transitions/go'))}
-                  className="px-4 py-1.5 rounded-lg text-xs font-black bg-purple-600 hover:bg-purple-700 text-white uppercase shadow-xs transition cursor-pointer"
-                >
-                  GO ➔
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              {wirecastLayers.length === 0 ? <p className="text-xs text-slate-500">Nenhuma camada/shot carregada de uma API real.</p> : [1, 2, 3, 4, 5].map((layerNum) => {
-                const shotsInLayer = wirecastLayers.filter((s) => s.layer === layerNum);
-                const layerTitle = shotsInLayer[0]?.layerName || `Camada ${layerNum}`;
-
-                return (
-                  <div key={layerNum} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-                    <span className="text-[11px] font-bold text-slate-700">
-                      {layerTitle}
-                    </span>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {shotsInLayer.map((shot) => (
-                        <button
-                          key={shot.shotId}
-                          type="button"
-                          onClick={() => handleWirecastSelectShot(shot.shotId, shot.layer)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer border ${
-                            shot.isActive
-                              ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                              : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
-                          }`}
-                        >
-                          {shot.shotName} {shot.isActive && '● NO AR'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 space-y-2">
+          <h3 className="font-bold text-amber-900">Wirecast — integração indisponível</h3>
+          <p className="text-sm text-amber-800">O repositório não possui uma API local oficial e documentada que permita controlar shots e transições com segurança. O Hub não simulará conexão nem enviará requisições para endpoints inventados. Esta integração ficará desabilitada até existir um protocolo suportado.</p>
         </div>
       )}
 
