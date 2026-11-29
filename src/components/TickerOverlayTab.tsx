@@ -35,8 +35,8 @@ interface TickerOverlayTabProps {
     badge?: string,
     textEffect?: TextEffectType,
     boxEffect?: BoxEffectType
-  ) => void;
-  onClearTicker?: () => void;
+  ) => Promise<void>;
+  onClearTicker?: () => Promise<void>;
 }
 
 const PREFORMATTED_ALERTS: PreformattedAlert[] = [
@@ -304,25 +304,19 @@ export const TickerOverlayTab: React.FC<TickerOverlayTabProps> = ({
     { id: 'minimal_dark', label: 'Minimalista Escuro', desc: 'Preto puro com contraste cristalino' },
   ];
 
-  const handleSend = () => {
-    onUpdateTicker(tickerText, isBlinking, selectedColor, speed, badgeText, textEffect, boxEffect);
-    setIsSent(true);
-    setTimeout(() => setIsSent(false), 2200);
+  const handleSend = async () => {
+    setIsSent(false);
+    try { await onUpdateTicker(tickerText, isBlinking, selectedColor, speed, badgeText, textEffect, boxEffect); setIsSent(true); setTimeout(() => setIsSent(false), 2200); }
+    catch { setIsSent(false); }
   };
 
-  const handleClear = () => {
-    setTickerText('');
-    setBadgeText('');
-    if (onClearTicker) {
-      onClearTicker();
-    } else {
-      onUpdateTicker('', false, selectedColor, speed, '', textEffect, boxEffect);
-    }
-    setIsSent(true);
-    setTimeout(() => setIsSent(false), 2000);
+  const handleClear = async () => {
+    setIsSent(false);
+    try { if (onClearTicker) await onClearTicker(); else await onUpdateTicker('', false, selectedColor, speed, '', textEffect, boxEffect); setTickerText(''); setBadgeText(''); setIsSent(true); setTimeout(() => setIsSent(false), 2000); }
+    catch { setIsSent(false); }
   };
 
-  const handleApplyPreset = (alert: PreformattedAlert, autoSend: boolean = false) => {
+  const handleApplyPreset = async (alert: PreformattedAlert, autoSend: boolean = false) => {
     setTickerText(alert.text);
     setBadgeText(alert.badge);
     setSelectedColor(alert.color);
@@ -332,21 +326,11 @@ export const TickerOverlayTab: React.FC<TickerOverlayTabProps> = ({
     setIsBlinking(!!alert.isBlinking);
 
     if (autoSend) {
-      onUpdateTicker(
-        alert.text,
-        !!alert.isBlinking,
-        alert.color,
-        alert.speed,
-        alert.badge,
-        alert.textEffect,
-        alert.boxEffect
-      );
-      setLastSentAlertId(alert.id);
-      setIsSent(true);
-      setTimeout(() => {
-        setLastSentAlertId(null);
-        setIsSent(false);
-      }, 2500);
+      try {
+        await onUpdateTicker(alert.text, !!alert.isBlinking, alert.color, alert.speed, alert.badge, alert.textEffect, alert.boxEffect);
+        setLastSentAlertId(alert.id); setIsSent(true);
+        setTimeout(() => { setLastSentAlertId(null); setIsSent(false); }, 2500);
+      } catch { setLastSentAlertId(null); setIsSent(false); }
     }
   };
 

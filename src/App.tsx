@@ -582,7 +582,7 @@ export default function App() {
       if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a URL do compositor de efeitos.');
       for (const scene of scenes) { const items = await obsService.getSceneItems(scene.name); if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('Letreiro não confirmado na cena ' + scene.name + '.'); }
       setStatusMessage({ text: text ? 'Letreiro renderizado e confirmado em todas as cenas do OBS.' : 'Letreiro removido e confirmado em todas as cenas do OBS.', color: '#16a34a' });
-    } catch (err) { setStatusMessage({ text: 'Falha ao aplicar efeito visual no OBS: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); }
+    } catch (err) { setStatusMessage({ text: 'Falha ao aplicar efeito visual no OBS: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); throw err; }
   };
 
   const handleApplyCustomProfile = async (platform: string, server: string, key: string) => {
