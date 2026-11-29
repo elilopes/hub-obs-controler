@@ -141,7 +141,7 @@ function hasGrantedScope(granted,scope) {
 }
 function grantedScopeList(scope) {
   if(Array.isArray(scope)) return scope.map(String);
-  if(typeof scope==='string') return scope.split(/\\s+/).filter(Boolean);
+  if(typeof scope==='string') return scope.split(/\s+/).filter(Boolean);
   return [];
 }
 
