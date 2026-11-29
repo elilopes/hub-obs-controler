@@ -44,3 +44,30 @@ Starting/stopping all Multi-RTMP outputs is not considered successful until a fr
 ## OAuth2
 
 Google (YouTube/Meet account identity), Twitch and Discord use server-side OAuth2 Authorization Code + PKCE. See [OAUTH2_SETUP.md](OAUTH2_SETUP.md). The other provider cards remain disconnected until their server-side provider flows are configured; the interface no longer reports placeholder logins as authenticated.
+
+
+## Communication layer and verified commands
+
+- `src/services/communication/commandBus.ts` serializes commands by adapter/operation, records started/confirmed/failed outcomes, and only returns a confirmed result after the adapter's read-back verifier succeeds.
+- `adapterRegistry.ts` registers OBS and the vMix, Streamlabs Desktop, PRISM, Wirecast, Meld and Streamer.bot adapters. A disconnected adapter rejects commands before transport.
+- OBS scene changes, stream/record transitions, source filters, audio volume/mute, compressor settings and Browser Sources use request + read-back confirmation. Failed multi-step mixer/filter operations attempt to restore their original settings before returning an error.
+
+## Multi-RTMP target management
+
+The WebSocket-enabled Multi-RTMP vendor adapter supports `add_target`, `update_service_param`, `update_stream_key`, `delete_target`, `list_targets`, `start_all` and `stop_all`. The Hub reads the plugin's actual target inventory on connect. New targets are created in the plugin, then configured with server and stream key; if either configuration step fails, the Hub attempts to delete the incomplete target. Stream status is read from each target's `isRunning` field. Start/stop is only reported as successful after the complete target inventory and every target's live state match the expected result.
+
+## Smart Ducking and audio filters
+
+Smart Ducking subscribes to OBS `InputVolumeMeters` events, converts actual linear peak values to dB, applies an attack/release delay, changes the selected music source's gain, and reads back the resulting dB value. On disable it restores the captured original gain and verifies the restoration. It does not generate synthetic meters. The mixer reads the actual `Mic/Aux` volume/mute state on OBS connection. Filter enable/disable uses `GetSourceFilterList` and `SetSourceFilterEnabled`; the compressor UI only applies to an existing native OBS `compressor_filter` and verifies threshold, ratio, attack and release values, restoring prior settings if verification fails.
+
+## VDO.Ninja
+
+The VDO.Ninja tab can create or update a real OBS `browser_source` in the current program scene using the generated HTTPS room URL. It verifies the source type and URL after the OBS request. The OBS Browser Source is the actual ingest path; the guest/chat panel does not claim to be a VDO.Ninja control API or live guest telemetry feed.
+
+## PTZ camera control (VISCA over IP)
+
+The Node server provides a private-LAN VISCA-over-IP adapter. Configure `PTZ_HOST` with the camera's private IPv4 address and `PTZ_PORT` (default `52381`). The adapter sends VISCA-over-IP packets for pan/tilt, zoom, stop and home, then requires a camera VISCA ACK before the UI reports success. Requests require same-origin browser context and a Hub session. It intentionally rejects public IP targets. This adapter is for cameras exposing VISCA over IP; ONVIF-only cameras require a separate ONVIF adapter and are not falsely shown as supported.
+
+## Event automations
+
+OBS `StreamStateChanged`, `MediaInputPlaybackEnded` and `CurrentProgramSceneChanged` events drive automation rules. A rule executes only from a real OBS event and verifies any resulting scene change with `GetCurrentProgramScene`. No timer-based fake event generation is used.
