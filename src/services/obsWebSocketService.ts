@@ -151,7 +151,7 @@ export class OBSWebSocketService {
     const probe = vendorName === 'aitum-vertical-canvas' ? 'version' : vendorName === 'sorayuki.multi_rtmp' ? 'list_targets' : '';
     if (!probe) throw new Error('Não existe rotina de descoberta validada para o plugin '+vendorName+'.');
     const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType: probe, requestData: {} });
-    const data = response.vendorResponse;
+    const data = response.responseData;
     if (!data || data.success === false) throw new Error('Plugin/API '+vendorName+' não respondeu ao teste '+probe+'. Instale a versão compatível e reinicie o OBS.');
     if (vendorName === 'sorayuki.multi_rtmp' && !Array.isArray(data.targets)) throw new Error('Multi-RTMP respondeu, mas não retornou a lista de destinos. A API compatível não está disponível.');
     return true;
@@ -159,9 +159,9 @@ export class OBSWebSocketService {
 
   public async callVendor(vendorName: string, requestType: string, requestData?: Record<string, unknown>): Promise<any> {
     const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType, requestData: requestData as any });
-    if (response.vendorResponse && response.vendorResponse.success === false) throw new Error(String(response.vendorResponse.error || 'O plugin '+vendorName+' rejeitou '+requestType+'.'));
-    if (!response.vendorResponse) throw new Error('OBS não retornou resposta do plugin '+vendorName+'.');
-    return response.vendorResponse;
+    if (response.responseData && response.responseData.success === false) throw new Error(String(response.responseData.error || 'O plugin '+vendorName+' rejeitou '+requestType+'.'));
+    if (!response.responseData) throw new Error('OBS não retornou resposta do plugin '+vendorName+'.');
+    return response.responseData;
   }
 
   public async verifyAitumVerticalCanvas(width = 1080, height = 1920): Promise<{ version: string; width: number; height: number; streaming: boolean; recording: boolean }> {
