@@ -105,6 +105,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
   // Ações de Conexão
   const handleConnect = async () => {
+    if (simulationMode) { setStatusNotification('SIMULAÇÃO: conexão real com programas externos bloqueada. Nenhuma conexão foi iniciada.'); return; }
     const res = await multiSoftwareService.connectSoftware(selectedSoftware,currentConfig.host,currentConfig.port,currentConfig.passwordOrToken,false);
     setStatusNotification(res.message);
     if (res.success && selectedSoftware === 'vmix') {
@@ -300,7 +301,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               {selectedSoftware === 'vmix' ? 'vM' : selectedSoftware === 'streamlabs' ? 'SL' : selectedSoftware === 'prism' ? 'PR' : selectedSoftware === 'wirecast' ? 'WC' : selectedSoftware === 'meld' ? 'MS' : 'SB'}
             </div>
             <div>
-              <span className={`text-xs rounded-lg px-3 py-2 border font-bold ${currentConfig.isSimulated ? "bg-amber-100 text-amber-900 border-amber-300" : currentConfig.connected ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>{currentConfig.isSimulated ? "SIMULAÇÃO" : currentConfig.connected ? "PRODUÇÃO REAL" : "DESCONECTADO"}</span>
+              <span className={`text-xs rounded-lg px-3 py-2 border font-bold ${currentConfig.isSimulated ? "bg-amber-100 text-amber-900 border-amber-300" : currentConfig.connected ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>{simulationMode || currentConfig.isSimulated ? "SIMULAÇÃO" : currentConfig.connected ? "PRODUÇÃO REAL" : "DESCONECTADO"}</span>
             </div>
           </div>
 
