@@ -309,10 +309,13 @@ export class OBSWebSocketService {
     if(typeof result.inputKind!=='string'||!result.inputSettings)throw new Error('OBS não retornou configurações verificáveis para '+inputName+'.');
     return {inputKind:result.inputKind,inputSettings:result.inputSettings};
   }
-  public async getSourceFilters(sourceName:string):Promise<Array<{filterName:string;filterEnabled:boolean;filterKind:string}>> {
+  public async getSourceFilters(sourceName:string):Promise<Array<{filterName:string;filterEnabled:boolean;filterKind:string;filterSettings:Record<string,unknown>}>> {
     const result=await this.requireConnection().call('GetSourceFilterList',{sourceName});
     if(!Array.isArray(result.filters))throw new Error('OBS não retornou a lista de filtros de '+sourceName+'.');
-    return result.filters.map((filter:any)=>{if(typeof filter.filterName!=='string'||typeof filter.filterEnabled!=='boolean')throw new Error('Resposta de filtro sem nome ou estado booleano.');return {filterName:filter.filterName,filterEnabled:filter.filterEnabled,filterKind:String(filter.filterKind||'unknown')};});
+    return result.filters.map((filter:any)=>{if(typeof filter.filterName!=='string'||typeof filter.filterEnabled!=='boolean')throw new Error('Resposta de filtro sem nome ou estado booleano.');return {filterName:filter.filterName,filterEnabled:filter.filterEnabled,filterKind:String(filter.filterKind||'unknown'),filterSettings:filter.filterSettings||{}};});
+  }
+  public async setSourceFilterSettings(sourceName:string,filterName:string,filterSettings:Record<string,unknown>):Promise<void>{
+    await this.requireConnection().call('SetSourceFilterSettings',{sourceName,filterName,filterSettings,overlay:true});
   }
   public async setSourceFilterEnabled(sourceName:string,filterName:string,filterEnabled:boolean):Promise<void>{
     await this.requireConnection().call('SetSourceFilterEnabled',{sourceName,filterName,filterEnabled});
