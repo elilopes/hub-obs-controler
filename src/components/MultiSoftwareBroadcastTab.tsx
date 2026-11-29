@@ -501,10 +501,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  setVmixFadeToBlack(!vmixFadeToBlack);
-                  multiSoftwareService.sendVMixCommand('FadeToBlack');
-                }}
+                onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand('FadeToBlack'); setVmixFadeToBlack(v=>!v); return result; })}
                 className={`h-16 rounded-xl font-bold text-xs uppercase shadow-sm active:scale-95 transition flex flex-col items-center justify-center gap-1 cursor-pointer border ${
                   vmixFadeToBlack
                     ? 'bg-amber-500 text-slate-950 border-amber-600 animate-pulse font-black'
@@ -658,10 +655,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setVmixIsStreaming(!vmixIsStreaming);
-                    multiSoftwareService.sendVMixCommand('StartStreaming');
-                  }}
+                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand(vmixIsStreaming?'StopStreaming':'StartStreaming'); setVmixIsStreaming(v=>!v); return result; })}
                   className={`py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                     vmixIsStreaming
                       ? 'bg-rose-600 text-white shadow-rose-600/20'
@@ -674,10 +668,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setVmixIsRecording(!vmixIsRecording);
-                    multiSoftwareService.sendVMixCommand('StartRecording');
-                  }}
+                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand(vmixIsRecording?'StopRecording':'StartRecording'); setVmixIsRecording(v=>!v); return result; })}
                   className={`py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                     vmixIsRecording
                       ? 'bg-amber-600 text-white'
@@ -721,10 +712,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSlobsIsStreaming(!slobsIsStreaming);
-                    multiSoftwareService.sendStreamlabsRPC('toggleStreaming', 'StreamingService');
-                  }}
+                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('toggleStreaming','StreamingService'); setSlobsIsStreaming(v=>!v); return result; })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                     slobsIsStreaming
                       ? 'bg-rose-600 text-white'
@@ -886,37 +874,11 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
             {/* Efeitos & Live PRISM */}
             <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setPrismBeautyFilter(!prismBeautyFilter)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border cursor-pointer ${
-                  prismBeautyFilter
-                    ? 'bg-pink-50 text-pink-700 border-pink-200'
-                    : 'bg-slate-50 text-slate-600 border-slate-200'
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5 inline mr-1" />
-                Filtro de Embelezamento: {prismBeautyFilter ? 'ATIVO' : 'DESLIGADO'}
-              </button>
+              <span className="text-[11px] text-amber-700">Filtros de beleza e adesivos não possuem comandos verificados neste adaptador; controles removidos.</span>
 
               <button
                 type="button"
-                onClick={() => setPrismStickers(!prismStickers)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition border cursor-pointer ${
-                  prismStickers
-                    ? 'bg-amber-50 text-amber-800 border-amber-300'
-                    : 'bg-slate-50 text-slate-600 border-slate-200'
-                }`}
-              >
-                Adesivos Interativos PRISM: {prismStickers ? 'VISÍVEIS' : 'OCULTOS'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPrismIsStreaming(!prismIsStreaming);
-                  multiSoftwareService.sendPrismCommand('ToggleStream');
-                }}
+                onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendPrismCommand('ToggleStream'); setPrismIsStreaming(v=>!v); return result; })}
                 className={`ml-auto px-4 py-1.5 rounded-lg text-xs font-bold transition text-white cursor-pointer ${
                   prismIsStreaming ? 'bg-rose-600' : 'bg-amber-600 hover:bg-amber-700'
                 }`}
