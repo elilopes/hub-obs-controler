@@ -88,6 +88,21 @@ function safeEqual(a,b) {
   const x=Buffer.from(String(a)); const y=Buffer.from(String(b));
   return x.length===y.length && timingSafeEqual(x,y);
 }
+async function refreshTokenIfNeeded(provider, config, entry) {
+  if (entry.expiresAt > Date.now() + 60000) return entry;
+  if (!entry.refreshToken) return null;
+  const form=new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,grant_type:'refresh_token',refresh_token:entry.refreshToken});
+  const response=await fetch(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});
+  const data=await response.json();
+  if(!response.ok||!data.access_token) return null;
+  entry.accessToken=data.access_token;
+  entry.refreshToken=data.refresh_token||entry.refreshToken;
+  entry.expiresAt=Date.now()+Number(data.expires_in||3600)*1000;
+  entry.scope=data.scope||entry.scope;
+  entry.profile=await profileFor(provider,config,{access_token:entry.accessToken});
+  return entry;
+}
+
 async function handleOAuth(req,res,url) {
   const match=url.pathname.match(/^\/api\/oauth\/(google|twitch|discord)\/(start|callback|status|disconnect)$/);
   if (!match) return false;
@@ -141,9 +156,10 @@ async function handleOAuth(req,res,url) {
   }
   const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);
   if(action==='status'&&req.method==='GET') {
-    const entry=session?.tokens.get(provider);
+    let entry=session?.tokens.get(provider);
     if(!entry) return json(res,200,{connected:false,provider});
-    if(entry.expiresAt<Date.now()&&!entry.refreshToken) {session.tokens.delete(provider);return json(res,200,{connected:false,provider});}
+    try { entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry); } catch { entry=null; }
+    if(!entry) { session?.tokens.delete(provider); return json(res,200,{connected:false,provider}); }
     return json(res,200,{connected:true,provider,profile:entry.profile,expiresAt:entry.expiresAt,scope:entry.scope,purpose:entry.purpose});
   }
   if(action==='disconnect'&&req.method==='POST') {
