@@ -243,7 +243,7 @@ export default function App() {
 
   // Connection handlers
   const handleConnectProfile = useCallback(async (profile: StudioProfile) => {
-    setActiveProfile(profile);
+    const previousProfile=activeProfile;
     setObsConfig((prev) => ({
       ...prev,
       mode: profile.mode,
@@ -286,6 +286,7 @@ export default function App() {
         }
         try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){console.warn('Mixer inicial não disponível:',error);}
         try { const filters=await obsService.getSourceFilters('Mic/Aux');if(filters.length)setFiltersEnabled(filters.every(filter=>filter.filterEnabled)); } catch(error){console.warn('Filtros iniciais não disponíveis:',error);}
+        setActiveProfile(profile);
         setObsConfig((prev) => ({
           ...prev,
           connected: true,
@@ -297,8 +298,14 @@ export default function App() {
         setStatusMessage({ text: `✅ Conectado via obs-websocket-js (${profile.host}:${profile.port})`, color: '#16a34a' });
       } catch (err: unknown) {
         const errorMsg = err instanceof Error ? err.message : String(err);
+        setActiveProfile(previousProfile);
         setObsConfig((prev) => ({
           ...prev,
+          mode: previousProfile.mode,
+          activeProfileId: previousProfile.id,
+          host: previousProfile.host,
+          port: previousProfile.port,
+          password: previousProfile.password,
           connected: false,
           connecting: false,
           error: errorMsg,
@@ -308,10 +315,11 @@ export default function App() {
     } else {
       // Demo profile does not represent a real OBS connection and cannot execute commands.
       await obsService.disconnect();
-      setObsConfig((prev) => ({ ...prev, connected: false, connecting: false, error: 'Perfil de demonstração: sem conexão com OBS.' }));
+      setActiveProfile(profile);
+      setObsConfig((prev) => ({ ...prev, mode:profile.mode,activeProfileId:profile.id,host:profile.host,port:profile.port,password:profile.password,connected: false, connecting: false, error: 'Perfil de demonstração: sem conexão com OBS.' }));
       setStatusMessage({ text: `Perfil de demonstração selecionado (${profile.name}); comandos reais permanecem desabilitados.`, color: '#d97706' });
     }
-  }, []);
+  }, [activeProfile]);
 
   // Hook up OBS service events on mount
   useEffect(() => {
