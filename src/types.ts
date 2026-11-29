@@ -189,3 +189,5 @@ export interface PopularScriptItem {
   settingsSummary: string;
   activeInSim?: boolean;
 }
+
+export interface OBSSceneSource { sceneItemId:number; sourceName:string; sceneItemEnabled:boolean; inputKind?:string; }

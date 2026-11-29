@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { StreamAccountProfile } from '../types';
 import { UnbundledOAuthBlocks, PlatformBlockItem } from './UnbundledOAuthBlocks';
+import { connectOAuth, disconnectOAuth, getOAuthStatus } from '../services/oauth2Client';
 
 const YouTubeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
@@ -126,7 +127,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'yt-primary',
     name: 'YouTube Live - Canal Principal',
     platform: 'youtube',
-    streamKey: 'cgwr-kmv8-11fh-aaws-a51r',
+    streamKey: '',
     serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
     accountEmail: 'liclopes@gmail.com',
     channelName: 'Canal Oficial Central Hub',
@@ -136,7 +137,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'twitch-main',
     name: 'Twitch TV (HubStreamerBR)',
     platform: 'twitch',
-    streamKey: 'live_88319203_xYzK9182aaLMNOP192',
+    streamKey: '',
     serverUrl: 'rtmp://live.twitch.tv/app',
     accountEmail: 'liclopes@gmail.com',
     channelName: 'HubStreamerBR (Twitch Helix API)',
@@ -145,7 +146,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'fb-main',
     name: 'Facebook Live (Página Oficial)',
     platform: 'facebook',
-    streamKey: 'FB-902184-a810-bb92-cc11-3819',
+    streamKey: '',
     serverUrl: 'rtmps://live-api-s.facebook.com:443/rtmp/',
     accountEmail: 'liclopes@gmail.com',
     channelName: 'Página Oficial Facebook',
@@ -154,7 +155,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'insta-main',
     name: 'Instagram Live (@elias.lopes)',
     platform: 'instagram',
-    streamKey: 'live_891234710293_mX9aB8c7D6e5F4g3H2',
+    streamKey: '',
     serverUrl: 'rtmps://live-upload.instagram.com:443/rtmp/',
     accountEmail: 'liclopes@gmail.com',
     channelName: '@elias.lopes (Instagram Live Producer)',
@@ -163,7 +164,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'tiktok-main',
     name: 'TikTok Live (@centralhub_brasil)',
     platform: 'tiktok',
-    streamKey: 'live_tt_89123_a9b8c7d6e5f4g3',
+    streamKey: '',
     serverUrl: 'rtmp://live-push.tiktok.com/live/',
     channelName: '@centralhub_brasil (Vertical 9:16)',
   },
@@ -171,7 +172,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'restream-free',
     name: 'Restream.io (Multi-Stream Nuvem Grátis)',
     platform: 'restream',
-    streamKey: 're_7729103_a910bfbc91023a9',
+    streamKey: '',
     serverUrl: 'rtmp://live.restream.io/live',
     channelName: '2 Destinos Ativos Simultâneos',
   },
@@ -179,7 +180,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'zoom-webinar',
     name: 'Zoom Video Webinar (Custom RTMP)',
     platform: 'zoom',
-    streamKey: 'zoom_live_key_991823a8b',
+    streamKey: '',
     serverUrl: 'rtmp://live-stream.zoom.us/live/',
     channelName: 'Zoom Live Broadcast (Reunião 982 4410 2938)',
   },
@@ -187,7 +188,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'meet-workspace',
     name: 'Google Meet (Workspace Stream)',
     platform: 'meet',
-    streamKey: 'meet_yt_live_sync_88291a',
+    streamKey: '',
     serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
     channelName: 'Google Meet Sala hub-live-cast',
   },
@@ -195,7 +196,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'teams-townhall',
     name: 'Microsoft Teams Town Hall (RTMP-In)',
     platform: 'teams',
-    streamKey: 'teams_rtmp_in_key_44912aa98c',
+    streamKey: '',
     serverUrl: 'rtmp://in.teams.microsoft.com/live/',
     channelName: 'Microsoft Teams Live Event',
   },
@@ -203,7 +204,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'vimeo-corp',
     name: 'Vimeo Live Corporativo HD',
     platform: 'vimeo',
-    streamKey: 'vimeo_live_key_77192a883e49',
+    streamKey: '',
     serverUrl: 'rtmp://rtmp-global.cloud.vimeo.com/live',
     channelName: 'Transmissão Institucional Privada',
   },
@@ -211,7 +212,7 @@ const DEFAULT_PROFILES: StreamAccountProfile[] = [
     id: 'wp-portal',
     name: 'Portal Institucional WPStream',
     platform: 'wpstream',
-    streamKey: 'wp_portal_live_key_992',
+    streamKey: '',
     serverUrl: 'rtmp://live.wpstream.net/show',
     channelName: 'Canal 104 Ao Vivo',
   },
@@ -391,6 +392,7 @@ const PlatformOAuthCard: React.FC<PlatformOAuthCardProps> = ({
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg p-1.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500">
             <input
               type="text"
+              disabled={clientIdLabel.startsWith('Gerenciado no servidor:')}
               value={clientId}
               onChange={(e) => onUpdateClientId(e.target.value)}
               placeholder="Digite o Client ID ou App ID"
@@ -419,6 +421,7 @@ const PlatformOAuthCard: React.FC<PlatformOAuthCardProps> = ({
           <div className="flex items-center gap-1 bg-slate-50 border border-slate-300 rounded-lg p-1.5 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500">
             <input
               type={showSecret ? 'text' : 'password'}
+              disabled={clientSecretLabel?.startsWith('Gerenciado no servidor:')}
               value={clientSecret}
               onChange={(e) => onUpdateClientSecret(e.target.value)}
               placeholder="Digite o Client Secret ou App Secret"
@@ -600,7 +603,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // YouTube Live OAuth2 State (Google Identity / YouTube Live Streaming API)
   const [isYouTubeConnected, setIsYouTubeConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_yt_auth') !== 'false';
+      return false;
     } catch {
       return true;
     }
@@ -608,10 +611,10 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [isYouTubeAuthenticating, setIsYouTubeAuthenticating] = useState<boolean>(false);
   const [isRefreshingYouTubeKey, setIsRefreshingYouTubeKey] = useState<boolean>(false);
   const [youtubeAccount, setYoutubeAccount] = useState({
-    channelTitle: 'Canal Oficial Central Hub',
-    channelId: 'UC_hub_transmissao_a51r',
-    email: 'liclopes@gmail.com',
-    streamKey: 'cgwr-kmv8-11fh-aaws-a51r',
+    channelTitle: '',
+    channelId: '',
+    email: '',
+    streamKey: '',
     serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
     backupServerUrl: 'rtmp://b.rtmp.youtube.com/live2?backup=1',
     broadcastStatus: 'Pronto para Transmissão',
@@ -621,7 +624,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Instagram OAuth2 State
   const [isInstagramConnected, setIsInstagramConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_ig_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -630,7 +633,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [instagramAccount, setInstagramAccount] = useState({
     username: 'elias.lopes_live',
     name: 'Elias Lopes Produções',
-    streamKey: 'live_891234710293_mX9aB8c7D6e5F4g3H2',
+    streamKey: '',
     serverUrl: 'rtmps://live-upload.instagram.com:443/rtmp/',
     expiresIn: 'Válido para sessão ao vivo',
   });
@@ -639,7 +642,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Twitch OAuth2 State (Twitch Helix API)
   const [isTwitchConnected, setIsTwitchConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_twitch_auth') !== 'false';
+      return false;
     } catch {
       return true;
     }
@@ -647,9 +650,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [isTwitchAuthenticating, setIsTwitchAuthenticating] = useState<boolean>(false);
   const [isRefreshingTwitchKey, setIsRefreshingTwitchKey] = useState<boolean>(false);
   const [twitchAccount, setTwitchAccount] = useState({
-    username: 'hubstreamerbr',
-    displayName: 'Hub Streamer Brasil',
-    streamKey: 'live_88319203_xYzK9182aaLMNOP192',
+    username: '',
+    displayName: '',
+    streamKey: '',
     serverUrl: 'rtmp://live.twitch.tv/app',
     category: 'Conversando / Just Chatting',
     title: 'Transmissão Ao Vivo com OBS Central Hub!',
@@ -659,7 +662,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Facebook Live OAuth2 State (Meta Graph API)
   const [isFacebookConnected, setIsFacebookConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_fb_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -668,7 +671,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [facebookAccount, setFacebookAccount] = useState({
     pageName: 'Central Hub Brasil Oficial',
     pageId: '109283741123',
-    streamKey: 'FB-902184-a810-bb92-cc11-3819',
+    streamKey: '',
     serverUrl: 'rtmps://live-api-s.facebook.com:443/rtmp/',
     privacy: 'Público (Todos)',
   });
@@ -677,7 +680,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // TikTok Live OAuth2 State (TikTok Developer Live API)
   const [isTikTokConnected, setIsTikTokConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_tiktok_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -686,7 +689,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [tiktokAccount, setTiktokAccount] = useState({
     username: '@centralhub_brasil',
     displayName: 'Central Hub Brasil',
-    streamKey: 'live_tt_89123_a9b8c7d6e5f4g3',
+    streamKey: '',
     serverUrl: 'rtmp://live-push.tiktok.com/live/',
     followers: '14.8K seguidores',
     mode: 'Vertical 9:16 (Compatível Aitum)',
@@ -696,7 +699,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Restream / StreamYard (Multi-Stream em Nuvem - Plano Gratuito) State
   const [isRestreamConnected, setIsRestreamConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_restream_auth') !== 'false';
+      return false;
     } catch {
       return true;
     }
@@ -705,7 +708,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [restreamAccount, setRestreamAccount] = useState({
     workspace: 'Canal Central Hub Multi-Cast',
     planType: 'Plano Gratuito (Até 2 Destinos Simultâneos)',
-    streamKey: 're_7729103_a910bfbc91023a9',
+    streamKey: '',
     serverUrl: 'rtmp://live.restream.io/live',
     destinations: ['YouTube Live', 'Twitch TV'],
   });
@@ -714,7 +717,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Discord OAuth2 & Live Webhook Alert State
   const [isDiscordConnected, setIsDiscordConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_discord_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -733,7 +736,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Vimeo Live OAuth2 State
   const [isVimeoConnected, setIsVimeoConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_vimeo_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -742,7 +745,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [vimeoAccount, setVimeoAccount] = useState({
     eventName: 'Evento Corporativo / Transmissão HD',
     eventId: '89102837',
-    streamKey: 'vimeo_live_key_77192a883e49',
+    streamKey: '',
     serverUrl: 'rtmp://rtmp-global.cloud.vimeo.com/live',
     privacy: 'Domínio Privado / Senha Protegida',
   });
@@ -752,7 +755,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [zoomSubMode, setZoomSubMode] = useState<'cam' | 'oauth'>('cam');
   const [isZoomConnected, setIsZoomConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_zoom_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -761,7 +764,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [zoomAccount, setZoomAccount] = useState({
     accountName: 'Lic Lopes (Zoom Pro / Enterprise)',
     meetingId: '982 4410 2938',
-    streamKey: 'zoom_live_key_991823a8b',
+    streamKey: '',
     serverUrl: 'rtmp://live-stream.zoom.us/live/',
     customStreamUrl: 'https://zoom.us/j/98244102938',
   });
@@ -771,16 +774,16 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [meetSubMode, setMeetSubMode] = useState<'cam' | 'oauth'>('cam');
   const [isMeetConnected, setIsMeetConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_meet_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
   });
   const [isMeetAuthenticating, setIsMeetAuthenticating] = useState<boolean>(false);
   const [meetAccount, setMeetAccount] = useState({
-    workspaceAccount: 'liclopes@gmail.com (Google Workspace)',
-    roomCode: 'meet.google.com/hub-live-cast',
-    streamKey: 'meet_yt_live_sync_88291a',
+    workspaceAccount: '',
+    roomCode: '',
+    streamKey: '',
     serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
     driveBackup: 'Gravando no Google Drive Corporativo',
   });
@@ -790,7 +793,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [teamsSubMode, setTeamsSubMode] = useState<'cam' | 'oauth'>('cam');
   const [isTeamsConnected, setIsTeamsConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_teams_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -799,7 +802,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [teamsAccount, setTeamsAccount] = useState({
     tenantName: 'Central Hub Brasil (Microsoft 365 Tenant)',
     eventType: 'Town Hall / Live Event RTMP-In',
-    streamKey: 'teams_rtmp_in_key_44912aa98c',
+    streamKey: '',
     serverUrl: 'rtmp://in.teams.microsoft.com/live/',
     ndiStatus: 'NDI Broadcast Pronto',
   });
@@ -816,81 +819,86 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [apiCredentials, setApiCredentials] = useState<Record<string, { clientId: string; clientSecret: string; serverUrl: string; streamKey: string }>>(() => {
     const defaults = {
       facebook: {
-        clientId: '982104928172901',
-        clientSecret: 'fb_sec_8a92b4c10e9812df87123aa',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmps://live-api-s.facebook.com:443/rtmp/',
-        streamKey: 'FB-902184-a810-bb92-cc11-3819',
+        streamKey: '',
       },
       instagram: {
-        clientId: '1784140291029384',
-        clientSecret: 'ig_sec_99120ab81c7201948ba',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmps://live-upload.instagram.com:443/rtmp/',
-        streamKey: 'live_891234710293_mX9aB8c7D6e5F4g3H2',
+        streamKey: '',
       },
       vimeo: {
-        clientId: 'vim_app_99102837',
-        clientSecret: 'vim_sec_c78912048ab12e9841',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://rtmp-global.cloud.vimeo.com/live',
-        streamKey: 'vimeo_live_key_77192a883e49',
+        streamKey: '',
       },
       discord: {
-        clientId: '1192837461928301928',
-        clientSecret: 'disc_sec_qW8912Ja891LmnOpQr192',
-        serverUrl: 'https://discord.com/api/webhooks/12938471029/live_token_sec_99',
-        streamKey: 'bot_token_MTI5Mzg0NzEwMjk0OTAyNzg3',
+        clientId: '',
+        clientSecret: '',
+        serverUrl: '',
+        streamKey: '',
       },
       meet: {
-        clientId: '8910283746-hublive.apps.googleusercontent.com',
-        clientSecret: 'GOCSPX-89102ab81c7201948ba',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
-        streamKey: 'meet_yt_live_sync_88291a',
+        streamKey: '',
       },
       zoom: {
-        clientId: 'ZM_OAUTH_CLIENT_991823a8',
-        clientSecret: 'zm_sec_89102ab81c7201948ba',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live-stream.zoom.us/live/',
-        streamKey: 'zoom_live_key_991823a8b',
+        streamKey: '',
       },
       youtube: {
-        clientId: '77291038472-ytlive.apps.googleusercontent.com',
-        clientSecret: 'GOCSPX-yt_sec_109283741123',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://a.rtmp.youtube.com/live2',
-        streamKey: 'cgwr-kmv8-11fh-aaws-a51r',
+        streamKey: '',
       },
       twitch: {
-        clientId: 'tw_client_88319203_xYzK9',
-        clientSecret: 'tw_sec_99182aaLMNOP192',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live.twitch.tv/app',
-        streamKey: 'live_88319203_xYzK9182aaLMNOP192',
+        streamKey: '',
       },
       tiktok: {
-        clientId: 'aw77192a883e49tt',
-        clientSecret: 'tt_sec_89123_a9b8c7d6e5',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live-push.tiktok.com/live/',
-        streamKey: 'live_tt_89123_a9b8c7d6e5f4g3',
+        streamKey: '',
       },
       restream: {
-        clientId: 're_client_7729103_a910',
-        clientSecret: 're_sec_bfbc91023a9',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live.restream.io/live',
-        streamKey: 're_7729103_a910bfbc91023a9',
+        streamKey: '',
       },
       teams: {
-        clientId: '89102837-1234-4567-89ab-cdef01234567',
-        clientSecret: 'ms_sec_teams_991823a8b',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://in.teams.microsoft.com/live/',
-        streamKey: 'teams_rtmp_in_key_44912aa98c',
+        streamKey: '',
       },
       wpstream: {
-        clientId: '104',
-        clientSecret: 'wp_sec_app_key_88192a',
+        clientId: '',
+        clientSecret: '',
         serverUrl: 'rtmp://live.wpstream.net/show',
-        streamKey: 'wp_104_live_key_582',
+        streamKey: '',
       }
     };
     try {
       const saved = localStorage.getItem('central_hub_platform_api_creds');
-      return saved ? { ...defaults, ...JSON.parse(saved) } : defaults;
+      const merged: Record<string, {clientId:string;clientSecret:string;serverUrl:string;streamKey:string}> = saved ? { ...defaults, ...JSON.parse(saved) } : { ...defaults };
+      for (const provider of ['youtube','twitch','meet','discord'] as const) {
+        merged[provider] = { ...defaults[provider], ...(merged[provider] || {}), clientId:'', clientSecret:'' };
+      }
+      localStorage.setItem('central_hub_platform_api_creds', JSON.stringify(merged));
+      return merged;
     } catch {
       return defaults;
     }
@@ -1082,52 +1090,42 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     }
   };
 
+  useEffect(() => {
+    void getOAuthStatus('google','youtube').then(status => {
+      setIsYouTubeConnected(status.connected);
+      if(status.profile){const profile=status.profile;setYoutubeAccount(prev=>({...prev,channelTitle:String(profile.name||profile.email||''),email:String(profile.email||''),channelId:String(profile.sub||''),streamKey:''}));}
+    }).catch(()=>setIsYouTubeConnected(false));
+    void getOAuthStatus('google','meet').then(status => {
+      setIsMeetConnected(status.connected);
+      if(status.profile)setMeetAccount(prev=>({...prev,workspaceAccount:String(status.profile?.email||status.profile?.name||''),streamKey:''}));
+    }).catch(()=>setIsMeetConnected(false));
+    void getOAuthStatus('twitch').then(status=>{setIsTwitchConnected(status.connected);if(status.profile)setTwitchAccount(prev=>({...prev,username:String(status.profile?.login||''),displayName:String(status.profile?.display_name||''),streamKey:''}));}).catch(()=>setIsTwitchConnected(false));
+    void getOAuthStatus('discord').then(status=>{setIsDiscordConnected(status.connected);if(status.profile)setDiscordAccount(prev=>({...prev,botName:String(status.profile?.username||status.profile?.global_name||'Conta Discord')}));}).catch(()=>setIsDiscordConnected(false));
+  }, []);
+
   // YouTube OAuth2 & Live Streaming API Connection
-  const handleConnectYouTubeOAuth2 = () => {
-    setIsYouTubeAuthenticating(true);
-    setYoutubeSuccessMsg(null);
-    setTimeout(() => {
-      setIsYouTubeAuthenticating(false);
-      setIsYouTubeConnected(true);
-      try {
-        localStorage.setItem('central_hub_yt_auth', 'true');
-      } catch {}
-      setYoutubeSuccessMsg('Conta Google autenticada! Chave de transmissão do YouTube recuperada via API.');
-      setTimeout(() => setYoutubeSuccessMsg(null), 4000);
-    }, 1200);
+  const handleConnectYouTubeOAuth2 = async () => {
+    setIsYouTubeAuthenticating(true);setYoutubeSuccessMsg(null);
+    try { const profile=await connectOAuth('google','youtube');setIsYouTubeConnected(true);setYoutubeAccount(prev=>({...prev,channelTitle:String(profile.name||profile.email||''),email:String(profile.email||''),channelId:String(profile.sub||''),streamKey:''}));setYoutubeSuccessMsg('Google OAuth2 validado pelo provedor. A chave de transmissão não é inventada nem recuperada sem consulta específica à YouTube Live API.'); }
+    catch(error){setIsYouTubeConnected(false);setYoutubeSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
+    finally{setIsYouTubeAuthenticating(false);}
   };
 
-  const handleDisconnectYouTube = () => {
-    setIsYouTubeConnected(false);
-    try {
-      localStorage.setItem('central_hub_yt_auth', 'false');
-    } catch {}
-    setYoutubeSuccessMsg('Sessão Google / YouTube desconectada.');
-    setTimeout(() => setYoutubeSuccessMsg(null), 3000);
+  const handleDisconnectYouTube = async () => {
+    try { await disconnectOAuth('google','youtube');setIsYouTubeConnected(false);setYoutubeAccount(prev=>({...prev,streamKey:''}));setYoutubeSuccessMsg('Conta Google desconectada e token revogado quando suportado pelo provedor.'); }
+    catch(error){setYoutubeSuccessMsg('Falha ao desconectar Google: '+(error instanceof Error?error.message:String(error)));}
   };
 
   const handleRefreshYouTubeKey = () => {
-    setIsRefreshingYouTubeKey(true);
-    setYoutubeSuccessMsg(null);
-    setTimeout(() => {
-      setIsRefreshingYouTubeKey(false);
-      const newKey = `cgwr-kmv8-11fh-aaws-${Math.floor(1000 + Math.random() * 9000)}`;
-      setYoutubeAccount((prev) => ({ ...prev, streamKey: newKey }));
-      if (onKeySelected) {
-        onKeySelected(newKey, 'YouTube Live (Chave Renovada)');
-      }
-      setYoutubeSuccessMsg(`Chave do YouTube renovada via API: ${newKey}`);
-      setTimeout(() => setYoutubeSuccessMsg(null), 4000);
-    }, 1000);
+    setIsRefreshingYouTubeKey(false);
+    setYoutubeSuccessMsg('A recuperação de chave ainda não está ligada à YouTube Live API. Nenhuma chave foi gerada ou alterada.');
   };
 
   const handleApplyYouTubeOAuthToOBS = () => {
+    if (!isYouTubeConnected || !youtubeAccount.streamKey) { setYoutubeSuccessMsg('Não há uma chave de transmissão real recuperada. Nenhuma configuração do OBS foi alterada.'); return; }
     onApplyYouTubeKeyToOBS(youtubeAccount.streamKey);
-    if (onKeySelected) {
-      onKeySelected(youtubeAccount.streamKey, 'YouTube Live (Oficial)');
-    }
-    setYoutubeSuccessMsg('Chave do YouTube Live injetada com sucesso no OBS Studio!');
-    setTimeout(() => setYoutubeSuccessMsg(null), 4000);
+    if (onKeySelected) onKeySelected(youtubeAccount.streamKey, 'YouTube Live (Oficial)');
+    setYoutubeSuccessMsg('Chave real do YouTube aplicada ao OBS.');
   };
 
   // Cópia Cruzada de Stream (Cross-Stream Copy Handler)
@@ -1140,19 +1138,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Instagram OAuth2 Connection
-  const handleConnectInstagramOAuth2 = () => {
-    setIsInstagramAuthenticating(true);
-    setInstagramSuccessMsg(null);
-    setTimeout(() => {
-      setIsInstagramAuthenticating(false);
-      setIsInstagramConnected(true);
-      try {
-        localStorage.setItem('central_hub_ig_auth', 'true');
-      } catch {}
-      setInstagramSuccessMsg('Conta Instagram (@elias.lopes_live) autenticada com sucesso via Meta OAuth2!');
-      setTimeout(() => setInstagramSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectInstagramOAuth2 = () => { setIsInstagramConnected(false); setInstagramSuccessMsg('OAuth real do Instagram ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectInstagram = () => {
     setIsInstagramConnected(false);
@@ -1163,85 +1149,32 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setInstagramSuccessMsg(null), 3000);
   };
 
-  const handleApplyInstagramToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(instagramAccount.streamKey, `Instagram Live (@${instagramAccount.username})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Instagram Live (RTMPS)', instagramAccount.serverUrl, instagramAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(instagramAccount.streamKey);
-    }
-    setInstagramSuccessMsg('Credenciais RTMPS do Instagram injetadas com sucesso no OBS!');
-    setTimeout(() => setInstagramSuccessMsg(null), 4000);
-  };
+  const handleApplyInstagramToOBS = () => { setInstagramSuccessMsg('Operação bloqueada: Instagram não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // Twitch OAuth2 Handlers (Twitch Helix API)
-  const handleConnectTwitchOAuth2 = () => {
-    setIsTwitchAuthenticating(true);
-    setTwitchSuccessMsg(null);
-    setTimeout(() => {
-      setIsTwitchAuthenticating(false);
-      setIsTwitchConnected(true);
-      try {
-        localStorage.setItem('central_hub_twitch_auth', 'true');
-      } catch {}
-      setTwitchSuccessMsg('Canal Twitch autenticado via Helix API! Chave de transmissão e chat vinculados.');
-      setTimeout(() => setTwitchSuccessMsg(null), 4000);
-    }, 1200);
+  const handleConnectTwitchOAuth2 = async () => {
+    setIsTwitchAuthenticating(true);setTwitchSuccessMsg(null);
+    try { const profile=await connectOAuth('twitch');setIsTwitchConnected(true);setTwitchAccount(prev=>({...prev,username:String(profile.login||profile.username||''),displayName:String(profile.display_name||profile.login||''),streamKey:''}));setTwitchSuccessMsg('Twitch OAuth2 validado pela Helix API. A stream key não é exposta nem gerada automaticamente.'); }
+    catch(error){setIsTwitchConnected(false);setTwitchSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
+    finally{setIsTwitchAuthenticating(false);}
   };
 
-  const handleDisconnectTwitch = () => {
-    setIsTwitchConnected(false);
-    try {
-      localStorage.setItem('central_hub_twitch_auth', 'false');
-    } catch {}
-    setTwitchSuccessMsg('Sessão Twitch desconectada.');
-    setTimeout(() => setTwitchSuccessMsg(null), 3000);
+  const handleDisconnectTwitch = async () => {
+    try { await disconnectOAuth('twitch');setIsTwitchConnected(false);setTwitchAccount(prev=>({...prev,streamKey:''}));setTwitchSuccessMsg('Conta Twitch desconectada e token revogado quando suportado pelo provedor.'); }
+    catch(error){setTwitchSuccessMsg('Falha ao desconectar Twitch: '+(error instanceof Error?error.message:String(error)));}
   };
 
   const handleRefreshTwitchKey = () => {
-    setIsRefreshingTwitchKey(true);
-    setTwitchSuccessMsg(null);
-    setTimeout(() => {
-      setIsRefreshingTwitchKey(false);
-      const newKey = `live_88319203_xYzK${Math.floor(1000 + Math.random() * 9000)}aaLMNOP`;
-      setTwitchAccount((prev) => ({ ...prev, streamKey: newKey }));
-      if (onKeySelected) {
-        onKeySelected(newKey, 'Twitch TV (Chave Renovada)');
-      }
-      setTwitchSuccessMsg(`Chave da Twitch renovada com sucesso: ${newKey}`);
-      setTimeout(() => setTwitchSuccessMsg(null), 4000);
-    }, 1000);
+    setIsRefreshingTwitchKey(false);
+    setTwitchSuccessMsg('A recuperação da stream key exige endpoint autorizado da Twitch. Nenhuma chave foi gerada ou alterada.');
   };
 
   const handleApplyTwitchToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(twitchAccount.streamKey, `Twitch TV (${twitchAccount.username})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Twitch TV', twitchAccount.serverUrl, twitchAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(twitchAccount.streamKey);
-    }
-    setTwitchSuccessMsg('Credenciais da Twitch aplicadas no OBS Studio!');
-    setTimeout(() => setTwitchSuccessMsg(null), 4000);
+    setTwitchSuccessMsg('Operação bloqueada: OAuth Twitch autentica a conta, mas não recupera a stream key. Nenhuma configuração do OBS foi alterada.');
   };
 
   // Facebook Live OAuth2 Handlers (Meta Graph API)
-  const handleConnectFacebookOAuth2 = () => {
-    setIsFacebookAuthenticating(true);
-    setFacebookSuccessMsg(null);
-    setTimeout(() => {
-      setIsFacebookAuthenticating(false);
-      setIsFacebookConnected(true);
-      try {
-        localStorage.setItem('central_hub_fb_auth', 'true');
-      } catch {}
-      setFacebookSuccessMsg('Página do Facebook autenticada com sucesso via Meta Graph API!');
-      setTimeout(() => setFacebookSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectFacebookOAuth2 = () => { setIsFacebookConnected(false); setFacebookSuccessMsg('OAuth real do Facebook ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectFacebook = () => {
     setIsFacebookConnected(false);
@@ -1252,33 +1185,10 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setFacebookSuccessMsg(null), 3000);
   };
 
-  const handleApplyFacebookToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(facebookAccount.streamKey, `Facebook Live (${facebookAccount.pageName})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Facebook Live', facebookAccount.serverUrl, facebookAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(facebookAccount.streamKey);
-    }
-    setFacebookSuccessMsg('Credenciais RTMPS do Facebook Live injetadas no OBS!');
-    setTimeout(() => setFacebookSuccessMsg(null), 4000);
-  };
+  const handleApplyFacebookToOBS = () => { setFacebookSuccessMsg('Operação bloqueada: Facebook não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // TikTok Live OAuth2 Handlers (TikTok Developer Live API)
-  const handleConnectTikTokOAuth2 = () => {
-    setIsTikTokAuthenticating(true);
-    setTikTokSuccessMsg(null);
-    setTimeout(() => {
-      setIsTikTokAuthenticating(false);
-      setIsTikTokConnected(true);
-      try {
-        localStorage.setItem('central_hub_tiktok_auth', 'true');
-      } catch {}
-      setTikTokSuccessMsg('Conta do TikTok autenticada! Chave de transmissão RTMP gerada via API.');
-      setTimeout(() => setTikTokSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectTikTokOAuth2 = () => { setIsTikTokConnected(false); setTikTokSuccessMsg('OAuth real do TikTok ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectTikTok = () => {
     setIsTikTokConnected(false);
@@ -1289,33 +1199,10 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setTikTokSuccessMsg(null), 3000);
   };
 
-  const handleApplyTikTokToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(tiktokAccount.streamKey, `TikTok Live (${tiktokAccount.username})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('TikTok Live', tiktokAccount.serverUrl, tiktokAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(tiktokAccount.streamKey);
-    }
-    setTikTokSuccessMsg('Credenciais do TikTok Live aplicadas com sucesso no OBS Studio!');
-    setTimeout(() => setTikTokSuccessMsg(null), 4000);
-  };
+  const handleApplyTikTokToOBS = () => { setTikTokSuccessMsg('Operação bloqueada: TikTok não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // Restream / StreamYard (Multi-Stream Nuvem Gratuita) Handlers
-  const handleConnectRestreamOAuth2 = () => {
-    setIsRestreamAuthenticating(true);
-    setRestreamSuccessMsg(null);
-    setTimeout(() => {
-      setIsRestreamAuthenticating(false);
-      setIsRestreamConnected(true);
-      try {
-        localStorage.setItem('central_hub_restream_auth', 'true');
-      } catch {}
-      setRestreamSuccessMsg('Workspace Restream / StreamYard autenticado! Plano Grátis de 2 Canais ativo.');
-      setTimeout(() => setRestreamSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectRestreamOAuth2 = () => { setIsRestreamConnected(false); setRestreamSuccessMsg('OAuth real do Restream ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectRestream = () => {
     setIsRestreamConnected(false);
@@ -1340,53 +1227,24 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Discord OAuth2 & Live Webhook Alert Handlers
-  const handleConnectDiscordOAuth2 = () => {
-    setIsDiscordAuthenticating(true);
-    setDiscordSuccessMsg(null);
-    setTimeout(() => {
-      setIsDiscordAuthenticating(false);
-      setIsDiscordConnected(true);
-      try {
-        localStorage.setItem('central_hub_discord_auth', 'true');
-      } catch {}
-      setDiscordSuccessMsg('Bot e Webhook do Discord autorizados no servidor via OAuth2!');
-      setTimeout(() => setDiscordSuccessMsg(null), 4000);
-    }, 1200);
+  const handleConnectDiscordOAuth2 = async () => {
+    setIsDiscordAuthenticating(true);setDiscordSuccessMsg(null);
+    try { const profile=await connectOAuth('discord');setIsDiscordConnected(true);setDiscordAccount(prev=>({...prev,botName:String(profile.username||profile.global_name||profile.id||'Conta Discord'),serverName:'',channelName:''}));setDiscordSuccessMsg('Identidade Discord validada por OAuth2. Bot e permissões de servidor exigem autorização própria.'); }
+    catch(error){setIsDiscordConnected(false);setDiscordSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
+    finally{setIsDiscordAuthenticating(false);}
   };
 
-  const handleDisconnectDiscord = () => {
-    setIsDiscordConnected(false);
-    try {
-      localStorage.setItem('central_hub_discord_auth', 'false');
-    } catch {}
-    setDiscordSuccessMsg('Integração Discord desconectada.');
-    setTimeout(() => setDiscordSuccessMsg(null), 3000);
+  const handleSendDiscordAlert = async () => {
+    setIsSendingDiscordAlert(false);
+    setDiscordSuccessMsg('Alerta bloqueado: OAuth identify/email não cria bot nem webhook. Configure uma integração de bot autorizada antes de enviar mensagens.');
   };
 
-  const handleSendDiscordAlert = () => {
-    setIsSendingDiscordAlert(true);
-    setDiscordSuccessMsg(null);
-    setTimeout(() => {
-      setIsSendingDiscordAlert(false);
-      setDiscordSuccessMsg('🔔 Alerta de live enviado com sucesso para o canal ' + discordAccount.channelName + ' no Discord!');
-      setTimeout(() => setDiscordSuccessMsg(null), 4500);
-    }, 1000);
+  const handleDisconnectDiscord = async () => {
+    try { await disconnectOAuth('discord');setIsDiscordConnected(false);setDiscordSuccessMsg('Conta Discord desconectada.'); }
+    catch(error){setDiscordSuccessMsg('Falha ao desconectar Discord: '+(error instanceof Error?error.message:String(error)));}
   };
 
-  // Vimeo Live OAuth2 Handlers
-  const handleConnectVimeoOAuth2 = () => {
-    setIsVimeoAuthenticating(true);
-    setVimeoSuccessMsg(null);
-    setTimeout(() => {
-      setIsVimeoAuthenticating(false);
-      setIsVimeoConnected(true);
-      try {
-        localStorage.setItem('central_hub_vimeo_auth', 'true');
-      } catch {}
-      setVimeoSuccessMsg('Conta corporativa Vimeo autenticada! Ponto de entrada RTMP configurado.');
-      setTimeout(() => setVimeoSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectVimeoOAuth2 = () => { setIsVimeoConnected(false); setVimeoSuccessMsg('OAuth real do Vimeo ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectVimeo = () => {
     setIsVimeoConnected(false);
@@ -1397,33 +1255,10 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setVimeoSuccessMsg(null), 3000);
   };
 
-  const handleApplyVimeoToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(vimeoAccount.streamKey, `Vimeo Live (${vimeoAccount.eventName})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Vimeo Live', vimeoAccount.serverUrl, vimeoAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(vimeoAccount.streamKey);
-    }
-    setVimeoSuccessMsg('Credenciais do Vimeo Live injetadas com sucesso no OBS!');
-    setTimeout(() => setVimeoSuccessMsg(null), 4000);
-  };
+  const handleApplyVimeoToOBS = () => { setVimeoSuccessMsg('Operação bloqueada: Vimeo não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // Zoom Handlers (Zoom REST API v2 & Custom Live Streaming)
-  const handleConnectZoomOAuth2 = () => {
-    setIsZoomAuthenticating(true);
-    setZoomSuccessMsg(null);
-    setTimeout(() => {
-      setIsZoomAuthenticating(false);
-      setIsZoomConnected(true);
-      try {
-        localStorage.setItem('central_hub_zoom_auth', 'true');
-      } catch {}
-      setZoomSuccessMsg('Conta Zoom autenticada via REST API v2! Custom Live Streaming habilitado.');
-      setTimeout(() => setZoomSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectZoomOAuth2 = () => { setIsZoomConnected(false); setZoomSuccessMsg('OAuth real do Zoom ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectZoom = () => {
     setIsZoomConnected(false);
@@ -1434,70 +1269,25 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setZoomSuccessMsg(null), 3000);
   };
 
-  const handleApplyZoomToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(zoomAccount.streamKey, 'Zoom Video Webinar');
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Zoom Webinar', zoomAccount.serverUrl, zoomAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(zoomAccount.streamKey);
-    }
-    setZoomSuccessMsg('Parâmetros RTMP do Zoom aplicados no OBS Studio!');
-    setTimeout(() => setZoomSuccessMsg(null), 4000);
-  };
+  const handleApplyZoomToOBS = () => { setZoomSuccessMsg('Operação bloqueada: Zoom não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // Google Meet Handlers (Google Workspace Live Streaming)
-  const handleConnectMeetOAuth2 = () => {
-    setIsMeetAuthenticating(true);
-    setMeetSuccessMsg(null);
-    setTimeout(() => {
-      setIsMeetAuthenticating(false);
-      setIsMeetConnected(true);
-      try {
-        localStorage.setItem('central_hub_meet_auth', 'true');
-      } catch {}
-      setMeetSuccessMsg('Conta Google Workspace vinculada! Transmissão do Meet autorizada via OAuth2.');
-      setTimeout(() => setMeetSuccessMsg(null), 4000);
-    }, 1200);
+  const handleConnectMeetOAuth2 = async () => {
+    setIsMeetAuthenticating(true);setMeetSuccessMsg(null);
+    try { const profile=await connectOAuth('google','meet');setIsMeetConnected(true);setMeetAccount(prev=>({...prev,workspaceAccount:String(profile.email||profile.name||''),streamKey:''}));setMeetSuccessMsg('Google OAuth2 validado para a conta. A autorização não garante que a organização tenha habilitado o recurso de transmissão ao vivo do Meet.'); }
+    catch(error){setIsMeetConnected(false);setMeetSuccessMsg('Falha OAuth2: '+(error instanceof Error?error.message:String(error)));}
+    finally{setIsMeetAuthenticating(false);}
   };
 
-  const handleDisconnectMeet = () => {
-    setIsMeetConnected(false);
-    try {
-      localStorage.setItem('central_hub_meet_auth', 'false');
-    } catch {}
-    setMeetSuccessMsg('Sessão Google Workspace desconectada.');
-    setTimeout(() => setMeetSuccessMsg(null), 3000);
+  const handleDisconnectMeet = async () => {
+    try { await disconnectOAuth('google','meet');setIsMeetConnected(false);setMeetAccount(prev=>({...prev,streamKey:''}));setMeetSuccessMsg('Conta Google desconectada.'); }
+    catch(error){setMeetSuccessMsg('Falha ao desconectar Google: '+(error instanceof Error?error.message:String(error)));}
   };
 
-  const handleApplyMeetToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(meetAccount.streamKey, 'Google Meet Live Broadcast');
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Google Meet', meetAccount.serverUrl, meetAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(meetAccount.streamKey);
-    }
-    setMeetSuccessMsg('Credenciais de transmissão do Google Meet gravadas no OBS!');
-    setTimeout(() => setMeetSuccessMsg(null), 4000);
-  };
+  const handleApplyMeetToOBS = () => { if(!isMeetConnected||!meetAccount.streamKey){setMeetSuccessMsg('Operação bloqueada: OAuth da conta não fornece uma stream key. Nenhuma configuração foi alterada.');return;} };
 
   // Microsoft Teams Handlers (Microsoft Graph API & RTMP-In)
-  const handleConnectTeamsOAuth2 = () => {
-    setIsTeamsAuthenticating(true);
-    setTeamsSuccessMsg(null);
-    setTimeout(() => {
-      setIsTeamsAuthenticating(false);
-      setIsTeamsConnected(true);
-      try {
-        localStorage.setItem('central_hub_teams_auth', 'true');
-      } catch {}
-      setTeamsSuccessMsg('Microsoft 365 / Entra ID autenticado! RTMP-In configurado para Town Halls.');
-      setTimeout(() => setTeamsSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectTeamsOAuth2 = () => { setIsTeamsConnected(false); setTeamsSuccessMsg('OAuth real do Microsoft Teams ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectTeams = () => {
     setIsTeamsConnected(false);
@@ -1508,47 +1298,12 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setTeamsSuccessMsg(null), 3000);
   };
 
-  const handleApplyTeamsToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(teamsAccount.streamKey, 'Microsoft Teams Live');
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Microsoft Teams', teamsAccount.serverUrl, teamsAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(teamsAccount.streamKey);
-    }
-    setTeamsSuccessMsg('Credenciais RTMP-In do Teams injetadas com sucesso no OBS!');
-    setTimeout(() => setTeamsSuccessMsg(null), 4000);
-  };
+  const handleApplyTeamsToOBS = () => { setTeamsSuccessMsg('Operação bloqueada: Microsoft Teams não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   const handleAuthWPStream = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsWpLoading(true);
-    setWpSuccessMessage(null);
-    setTimeout(() => {
-      setIsWpLoading(false);
-      const generatedKey = `wp_${wpChannelId}_live_key_${Math.floor(100 + Math.random() * 900)}`;
-      const serverUrl = 'rtmp://live.wpstream.net/show';
-
-      // Update or add profile
-      const wpProfile: StreamAccountProfile = {
-        id: `wp-${Date.now()}`,
-        name: `WPStream Canal #${wpChannelId}`,
-        platform: 'wpstream',
-        streamKey: generatedKey,
-        serverUrl,
-        channelName: `Canal ${wpChannelId} (${wpUrl})`,
-      };
-
-      setProfiles((prev) => [...prev, wpProfile]);
-      setActiveProfileId(wpProfile.id);
-      onApplyWPStreamToOBS(serverUrl, generatedKey);
-      if (onKeySelected) {
-        onKeySelected(generatedKey, `WPStream #${wpChannelId}`);
-      }
-      setWpSuccessMessage(`Chave gerada e aplicada com sucesso: ${generatedKey}`);
-      setTimeout(() => setWpSuccessMessage(null), 4000);
-    }, 1200);
+    setIsWpLoading(false);
+    setWpSuccessMessage('SIMULAÇÃO: integração WPStream não possui API de autenticação/geração de chave configurada. Nenhuma chave foi criada ou aplicada.');
   };
 
   const oauthStatusLeds = [
@@ -1690,9 +1445,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onConnect: handleConnectYouTubeOAuth2,
       onDisconnect: handleDisconnectYouTube,
       clientId: apiCredentials.youtube.clientId,
-      clientIdLabel: 'Client ID Google (YouTube API):',
+      clientIdLabel: 'Gerenciado no servidor: GOOGLE_CLIENT_ID',
       clientSecret: apiCredentials.youtube.clientSecret,
-      clientSecretLabel: 'Client Secret Google Console:',
+      clientSecretLabel: 'Gerenciado no servidor: GOOGLE_CLIENT_SECRET',
       serverUrl: apiCredentials.youtube.serverUrl,
       serverUrlLabel: 'URL Servidor RTMP YouTube:',
       streamKey: apiCredentials.youtube.streamKey,
@@ -1714,9 +1469,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onConnect: handleConnectTwitchOAuth2,
       onDisconnect: handleDisconnectTwitch,
       clientId: apiCredentials.twitch.clientId,
-      clientIdLabel: 'Client ID Twitch Developer Console:',
+      clientIdLabel: 'Gerenciado no servidor: TWITCH_CLIENT_ID',
       clientSecret: apiCredentials.twitch.clientSecret,
-      clientSecretLabel: 'Client Secret / OAuth Token Twitch:',
+      clientSecretLabel: 'Gerenciado no servidor: TWITCH_CLIENT_SECRET',
       serverUrl: apiCredentials.twitch.serverUrl,
       serverUrlLabel: 'URL Servidor RTMP Twitch:',
       streamKey: apiCredentials.twitch.streamKey,
@@ -1858,9 +1613,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onConnect: handleConnectMeetOAuth2,
       onDisconnect: handleDisconnectMeet,
       clientId: apiCredentials.meet.clientId,
-      clientIdLabel: 'Client ID Google Workspace / Meet:',
+      clientIdLabel: 'Gerenciado no servidor: GOOGLE_CLIENT_ID',
       clientSecret: apiCredentials.meet.clientSecret,
-      clientSecretLabel: 'Client Secret Google Cloud Console:',
+      clientSecretLabel: 'Gerenciado no servidor: GOOGLE_CLIENT_SECRET',
       serverUrl: apiCredentials.meet.serverUrl,
       serverUrlLabel: 'URL Servidor RTMP Google Meet:',
       streamKey: apiCredentials.meet.streamKey,
@@ -1906,9 +1661,9 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
       onConnect: handleConnectDiscordOAuth2,
       onDisconnect: handleDisconnectDiscord,
       clientId: apiCredentials.discord.clientId,
-      clientIdLabel: 'Application (Client) ID Discord:',
+      clientIdLabel: 'Gerenciado no servidor: DISCORD_CLIENT_ID',
       clientSecret: apiCredentials.discord.clientSecret,
-      clientSecretLabel: 'Client Secret / Bot Token Discord:',
+      clientSecretLabel: 'Gerenciado no servidor: DISCORD_CLIENT_SECRET',
       serverUrl: apiCredentials.discord.serverUrl,
       serverUrlLabel: 'Webhook URL Direta (Canal Discord):',
       streamKey: apiCredentials.discord.streamKey,

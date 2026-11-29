@@ -34,7 +34,7 @@ interface MasterControlTabProps {
   onInjectSources: (vdoUrl: string, mediaPath: string) => void;
   onTriggerMacro: (macroName: string) => void;
   onSaveReplay: () => void;
-  onPTZControl: (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => void;
+  onPTZControl: (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => Promise<void> | void;
   ptzState: { panX: number; panY: number; zoom: number };
   isStreaming?: boolean;
 }
@@ -412,9 +412,9 @@ export const MasterControlTab: React.FC<MasterControlTabProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      onPTZControl('zoom_in');
-                      onPTZControl('zoom_in');
+                    onClick={async () => {
+                      await onPTZControl('zoom_in');
+                      await onPTZControl('zoom_in');
                     }}
                     className="py-1.5 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded border border-slate-200"
                   >

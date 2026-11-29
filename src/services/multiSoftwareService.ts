@@ -9,7 +9,7 @@ export interface SoftwareConnectionConfig {
   lastPingMs?: number; error?: string;
 }
 export interface VMixInputItem { number:number; name:string; type:'camera'|'media'|'title'|'desktop'|'audio'; isAudioMuted:boolean; isActiveProgram:boolean; isActivePreview:boolean; }
-export interface StreamlabsScene { id:string; name:string; active:boolean; sources:{id:string;name:string;visible:boolean;muted?:boolean}[]; }
+export interface StreamlabsScene { id:string; name:string; active:boolean; resourceId:string; sources:{id:string;resourceId:string;name:string;visible:boolean;muted?:boolean}[]; }
 export interface WirecastLayerShot { layer:number; layerName:string; shotId:string; shotName:string; isActive:boolean; }
 export interface StreamerBotAction { id:string; name:string; group?:string; enabled:boolean; icon?:string; color?:string; }
 
@@ -109,7 +109,7 @@ export class MultiSoftwareService {
   }
   public disconnectSoftware(id:BroadcastSoftwareId){const ws=this.sockets.get(id);if(ws){ws.onclose=null;ws.close();this.sockets.delete(id);}const client=this.prismClients.get(id);if(client){void client.disconnect();this.prismClients.delete(id);}if(id==='meld'){this.meldApi=null;this.meldChannel=null;}this.update(id,{connected:false,connecting:false,isSimulated:false,lastPingMs:undefined});}
   private log(id:BroadcastSoftwareId,action:string,details:string){this.notify('actionExecuted',{software:id,action,details,timestamp:new Date().toLocaleTimeString()});}
-  public async getVMixState(): Promise<{inputs:VMixInputItem[];preview:number;program:number;isStreaming:boolean;isRecording:boolean}> {
+  public async getVMixState(): Promise<{inputs:VMixInputItem[];preview:number;program:number;isStreaming:boolean;isRecording:boolean;overlays:Record<number,boolean>}> {
     this.assertConnected('vmix');
     const response=await this.httpRequest('vmix','/api/');
     const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
@@ -123,14 +123,31 @@ export class MultiSoftwareService {
       const kind:VMixInputItem['type']=type.includes('camera')?'camera':type.includes('audio')?'audio':type.includes('title')||type.includes('xaml')?'title':type.includes('desktop')?'desktop':'media';
       return {number,name:title,type:kind,isAudioMuted:(node.getAttribute('muted')||'').toLowerCase()==='true',isActiveProgram:number===program,isActivePreview:number===preview};
     });
-    return {inputs,preview,program,isStreaming:(xml.querySelector('streaming')?.textContent||'').toLowerCase()==='true',isRecording:(xml.querySelector('recording')?.textContent||'').toLowerCase()==='true'};
+    const overlays:Record<number,boolean>={};Array.from(xml.querySelectorAll('overlays > overlay')).forEach((node:any)=>{const n=Number(node.getAttribute('number'));if(Number.isFinite(n)&&n>0)overlays[n]=String(node.getAttribute('input')||node.textContent||'0')!=='0';});
+    return {inputs,preview,program,isStreaming:(xml.querySelector('streaming')?.textContent||'').toLowerCase()==='true',isRecording:(xml.querySelector('recording')?.textContent||'').toLowerCase()==='true',overlays};
   }
   public async getStreamlabsScenes(): Promise<StreamlabsScene[]> {
-    const response=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getScenes',params:{resource:'ScenesService'},id:`sl-scenes-${Date.now()}`});
-    const activeResponse=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'activeScene',params:{resource:'ScenesService'},id:`sl-active-${Date.now()}`});
+    const response=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getScenes',params:{resource:'ScenesService'},id:'sl-scenes-'+Date.now()});
+    const activeResponse=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'activeScene',params:{resource:'ScenesService'},id:'sl-active-'+Date.now()});
     const activeId=String(activeResponse.result?.id||'');
-    const result=Array.isArray(response.result)?response.result:[];
-    return result.map((scene:any)=>({id:String(scene.id),name:String(scene.name),active:String(scene.id)===activeId,sources:[]}));
+    const scenes=Array.isArray(response.result)?response.result:[];
+    return Promise.all(scenes.map(async(scene:any)=>{
+      const resourceId=String(scene.resourceId||'');if(!resourceId)throw new Error('Streamlabs retornou uma cena sem resourceId; leitura de fontes cancelada.');
+      const itemResponse=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getItems',params:{resource:resourceId,args:[]},id:'sl-items-'+scene.id+'-'+Date.now()});
+      const items=Array.isArray(itemResponse.result)?itemResponse.result:[];
+      return {id:String(scene.id),name:String(scene.name),active:String(scene.id)===activeId,resourceId,sources:items.map((item:any)=>{if(!item.resourceId||item.visible===undefined)throw new Error('Streamlabs retornou item de cena sem resourceId/visibilidade verificável.');return {id:String(item.sceneItemId??item.sourceId),resourceId:String(item.resourceId),name:String(item.name||item.sourceName||item.sourceId||'Fonte sem nome'),visible:Boolean(item.visible)};})};
+    }));
+  }
+  public async getStreamlabsStreamingStatus(): Promise<boolean> {
+    const response=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getModel',params:{resource:'StreamingService'},id:'sl-stream-'+Date.now()});
+    const value=response.result?.streamingStatus;
+    if(typeof value!=='string'||!['live','offline','starting','ending','reconnecting'].includes(value)) throw new Error('Streamlabs não retornou um estado de transmissão reconhecido.');
+    return value==='live';
+  }
+  public async getPrismState(): Promise<{scenes:string[];activeScene:string;streaming:boolean}> {
+    this.assertConnected('prism');const client=this.prismClients.get('prism');if(!client)throw new Error('Cliente PRISM indisponível.');
+    const [sceneList,current,status]=await Promise.all([client.call('GetSceneList'),client.call('GetCurrentProgramScene'),client.call('GetStreamStatus')]);
+    return {scenes:(sceneList.scenes||[]).map((s:any)=>String(s.sceneName)),activeScene:String(current.currentProgramSceneName||''),streaming:Boolean(status.outputActive)};
   }
   public async getStreamerBotActions(): Promise<StreamerBotAction[]> {
     const response=await this.rpc('streamerbot',{request:'GetActions',id:`sb-actions-${Date.now()}`});
@@ -139,25 +156,27 @@ export class MultiSoftwareService {
   }
   public async sendVMixCommand(func:string,input?:number|string,value?:string|number):Promise<{success:boolean;message:string}>{
     this.assertConnected('vmix');const q=new URLSearchParams({Function:func});if(input!==undefined)q.set('Input',String(input));if(value!==undefined)q.set('Value',String(value));
-    await this.httpRequest('vmix',`/api/?${q.toString()}`);this.log('vmix',func,q.toString());return{success:true,message:`vMix confirmou a requisição ${func}.`};
+    const response=await this.httpRequest('vmix',`/api/?${q.toString()}`);const body=await response.text();const xml=new DOMParser().parseFromString(body,'application/xml');if(xml.querySelector('parsererror')||xml.documentElement?.tagName.toLowerCase()!=='vmix')throw new Error('vMix não retornou um snapshot XML válido após '+func+'.');this.log('vmix',func,q.toString());return{success:true,message:`vMix aceitou ${func} e devolveu um estado XML válido; a camada de interface deve confirmar o estado final.`};
   }
   public async sendStreamlabsRPC(method:string,resource:string,args:any[]=[]):Promise<{success:boolean;message:string}>{
     const result=await this.rpc('streamlabs',{jsonrpc:'2.0',method,params:{resource,args},id:`sl-${Date.now()}`});this.log('streamlabs',`${resource}.${method}`,JSON.stringify(result));return{success:true,message:`Streamlabs confirmou ${resource}.${method}.`};
   }
   public async sendPrismCommand(requestType:string,requestData:Record<string,any>={}):Promise<{success:boolean;message:string}>{
     this.assertConnected('prism');const client=this.prismClients.get('prism');if(!client)throw new Error('Cliente OBS WebSocket do PRISM indisponível.');
-    await client.call(requestType,requestData);this.log('prism',requestType,JSON.stringify(requestData));return{success:true,message:`PRISM confirmou ${requestType}.`};
+    await client.call(requestType as any,requestData);this.log('prism',requestType,JSON.stringify(requestData));return{success:true,message:`PRISM confirmou ${requestType}.`};
   }
   public async sendWirecastCommand(_endpoint:string,_body?:any):Promise<{success:boolean;message:string}>{
     throw new Error('Comandos Wirecast indisponíveis: falta uma API local oficial/documentada compatível. Nenhum comando foi simulado ou enviado.');
   }
   public async sendMeldCommand(method:string,...args:any[]):Promise<{success:boolean;message:string}>{
     this.assertConnected('meld');if(!this.meldApi)throw new Error('Canal oficial QWebChannel do Meld não está pronto.');
-    const fn=this.meldApi[method];if(typeof fn!=='function')throw new Error(`Método ${method} não existe na API publicada pelo Meld Studio.`);
-    const result=fn(...args);this.log('meld',method,JSON.stringify(args));return{success:true,message:`Comando ${method} enviado pela API oficial do Meld Studio.`,result};
+    const fn=this.meldApi[method];if(typeof fn!=='function')throw new Error('Método '+method+' não existe na API publicada pelo Meld Studio.');
+    if(fn.length<=args.length)throw new Error('A API QWebChannel deste método não declara callback de confirmação. Comando não enviado para evitar sucesso fictício.');
+    const result=await new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>reject(new Error('Meld Studio não confirmou o comando '+method+'.')),7000);fn(...args,(response:any)=>{window.clearTimeout(timer);if(response?.success===false||response?.error)reject(new Error(response.error||'Meld Studio rejeitou '+method+'.'));else resolve(response);});});
+    this.log('meld',method,JSON.stringify(args));return{success:true,message:'Meld Studio confirmou o comando '+method+'.'};
   }
   public async sendStreamerBotAction(actionNameOrId:string,args:Record<string,any>={}):Promise<{success:boolean;message:string}>{
-    const result=await this.rpc('streamerbot',{request:'DoAction',id:`sb-${Date.now()}`,action:{name:actionNameOrId},args});this.log('streamerbot',`DoAction: ${actionNameOrId}`,JSON.stringify(result));return{success:true,message:`Streamer.bot confirmou a ação "${actionNameOrId}".`};
+    const available=await this.getStreamerBotActions();if(!available.some(a=>a.id===actionNameOrId||a.name===actionNameOrId))throw new Error("Ação '"+actionNameOrId+"' não existe na lista atual do Streamer.bot.");const result=await this.rpc('streamerbot',{request:'DoAction',id:'sb-'+Date.now(),action:{name:actionNameOrId},args});if(result.status!=='ok')throw new Error(result.error||'Streamer.bot não confirmou a execução da ação.');this.log('streamerbot','DoAction: '+actionNameOrId,JSON.stringify(result));return{success:true,message:'Streamer.bot confirmou a ação "'+actionNameOrId+'".'};
   }
 }
 export const multiSoftwareService=new MultiSoftwareService();

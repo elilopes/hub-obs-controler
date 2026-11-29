@@ -40,7 +40,7 @@ import {
   StreamerBotAction
 } from '../services/multiSoftwareService';
 
-export const MultiSoftwareBroadcastTab: React.FC = () => {
+export const MultiSoftwareBroadcastTab: React.FC<{simulationMode?:boolean}> = ({simulationMode=false}) => {
   const [selectedSoftware, setSelectedSoftware] = useState<BroadcastSoftwareId>('vmix');
   const [configs, setConfigs] = useState<Record<BroadcastSoftwareId, SoftwareConnectionConfig>>(
     () => ({ ...multiSoftwareService.configs })
@@ -58,17 +58,6 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   const [vmixIsRecording, setVmixIsRecording] = useState<boolean>(false);
   const [vmixFadeToBlack, setVmixFadeToBlack] = useState<boolean>(false);
   const [vmixInputs, setVmixInputs] = useState<VMixInputItem[]>([]); /* live inputs are populated only from the connected vMix API */
-  const unusedVmixInputs: VMixInputItem[] = [
-    { number: 1, name: 'Câmera 1 - Apresentador Principal', type: 'camera', isAudioMuted: false, isActiveProgram: true, isActivePreview: false },
-    { number: 2, name: 'Câmera 2 - Bancada / Visão Geral', type: 'camera', isAudioMuted: false, isActiveProgram: false, isActivePreview: true },
-    { number: 3, name: 'Câmera 3 - Convidado Remoto (VDO.Ninja)', type: 'camera', isAudioMuted: false, isActiveProgram: false, isActivePreview: false },
-    { number: 4, name: 'Tela do PC / Slides Apresentação', type: 'desktop', isAudioMuted: true, isActiveProgram: false, isActivePreview: false },
-    { number: 5, name: 'Vinheta de Abertura / VT Vídeo', type: 'media', isAudioMuted: false, isActiveProgram: false, isActivePreview: false },
-    { number: 6, name: 'GC Lower Third / Notícias', type: 'title', isAudioMuted: true, isActiveProgram: false, isActivePreview: false },
-    { number: 7, name: 'Câmera Vertical Smartphone 9:16', type: 'camera', isAudioMuted: false, isActiveProgram: false, isActivePreview: false },
-    { number: 8, name: 'Multiview 4 Câmeras em Grade', type: 'desktop', isAudioMuted: true, isActiveProgram: false, isActivePreview: false },
-  ]);
-
   // Estados de Streamlabs Desktop
   const [slobsActiveScene, setSlobsActiveScene] = useState<string>('');
   const [slobsIsStreaming, setSlobsIsStreaming] = useState<boolean>(false);
@@ -78,6 +67,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   // Estados de PRISM Live Studio
   const [prismMode, setPrismMode] = useState<'horizontal' | 'vertical'>('horizontal');
   const [prismActiveScene, setPrismActiveScene] = useState<string>('');
+  const [prismScenes, setPrismScenes] = useState<string[]>([]);
   const [prismBeautyFilter, setPrismBeautyFilter] = useState<boolean>(true);
   const [prismStickers, setPrismStickers] = useState<boolean>(false);
   const [prismIsStreaming, setPrismIsStreaming] = useState<boolean>(false);
@@ -111,19 +101,33 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!simulationMode) return;
+    (Object.keys(multiSoftwareService.configs) as BroadcastSoftwareId[]).forEach(id => multiSoftwareService.disconnectSoftware(id));
+    setConfigs(prev => Object.fromEntries(Object.entries(prev).map(([id,config]) => [id,{...config,connected:false,connecting:false,isSimulated:false}])) as Record<BroadcastSoftwareId,SoftwareConnectionConfig>);
+    setStatusNotification('SIMULAÇÃO: conexões reais com programas externos foram encerradas.');
+  }, [simulationMode]);
+
   const currentConfig = configs[selectedSoftware];
 
   // Ações de Conexão
   const handleConnect = async () => {
+    if (simulationMode) { setStatusNotification('SIMULAÇÃO: conexão real com programas externos bloqueada. Nenhuma conexão foi iniciada.'); return; }
     const res = await multiSoftwareService.connectSoftware(selectedSoftware,currentConfig.host,currentConfig.port,currentConfig.passwordOrToken,false);
     setStatusNotification(res.message);
     if (res.success && selectedSoftware === 'vmix') {
-      try { const state=await multiSoftwareService.getVMixState(); setVmixInputs(state.inputs); setVmixPreviewInput(state.preview); setVmixProgramInput(state.program); setVmixIsStreaming(state.isStreaming); setVmixIsRecording(state.isRecording); }
+      try { const state=await multiSoftwareService.getVMixState(); setVmixInputs(state.inputs); setVmixPreviewInput(state.preview); setVmixProgramInput(state.program); setVmixIsStreaming(state.isStreaming); setVmixIsRecording(state.isRecording); setVmixOverlays(state.overlays); }
       catch(error){setStatusNotification(`Conectado, mas falhou a leitura do estado do vMix: ${error instanceof Error?error.message:String(error)}`);}
     }
     if (res.success && selectedSoftware === 'streamlabs') {
-      try { const scenes=await multiSoftwareService.getStreamlabsScenes(); setSlobsScenes(scenes); setSlobsActiveScene(scenes.find(s=>s.active)?.id||''); }
-      catch(error){setStatusNotification(`Conectado, mas falhou a leitura das cenas Streamlabs: ${error instanceof Error?error.message:String(error)}`);}
+      try {
+        const [scenes,streaming]=await Promise.all([multiSoftwareService.getStreamlabsScenes(),multiSoftwareService.getStreamlabsStreamingStatus()]);
+        setSlobsScenes(scenes); setSlobsActiveScene(scenes.find(s=>s.active)?.id||''); setSlobsIsStreaming(streaming);
+      } catch(error) { setStatusNotification('Conectado, mas estado Streamlabs não pôde ser verificado: '+(error instanceof Error?error.message:String(error))); }
+    }
+    if (res.success && selectedSoftware === 'prism') {
+      try { const state=await multiSoftwareService.getPrismState(); setPrismScenes(state.scenes); setPrismActiveScene(state.activeScene); setPrismIsStreaming(state.streaming); }
+      catch(error) { setStatusNotification('Conectado, mas estado PRISM não pôde ser verificado: '+(error instanceof Error?error.message:String(error))); }
     }
     if (res.success && selectedSoftware === 'streamerbot') {
       try { setStreamerBotActions(await multiSoftwareService.getStreamerBotActions()); }
@@ -139,25 +143,31 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
   };
 
   const reportAction = async (action: () => Promise<{ success: boolean; message: string }>) => {
-    try { const result = await action(); setStatusNotification(result.message); }
+    if (simulationMode) { setStatusNotification('SIMULAÇÃO: comando externo não enviado.'); return; }
+    try { const result = await action(); if (!result || result.success !== true) throw new Error(result?.message || 'A operação não foi confirmada pelo serviço remoto.'); setStatusNotification(result.message); }
     catch (error) { setStatusNotification(`Falha: ${error instanceof Error ? error.message : String(error)}`); }
     window.setTimeout(() => setStatusNotification(null), 4500);
   };
 
   // HANDLERS DO VMIX - interface atualizada somente após resposta HTTP válida
-  const handleVMixCut = () => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Cut'); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
-  const handleVMixFade = (durationMs = 1000) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Fade', undefined, durationMs); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
-  const handleVMixQuickPlay = () => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('QuickPlay'); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
-  const handleVMixSelectInput = (num: number, target: 'preview' | 'program') => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand(target === 'preview' ? 'PreviewInput' : 'ActiveInput', num); if(target==='preview') setVmixPreviewInput(num); else setVmixProgramInput(num); return result; });
-  const handleVMixToggleOverlay = (overlayNum: number) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand(`OverlayInput${overlayNum}`, 6); setVmixOverlays(prev=>({...prev,[overlayNum]:!prev[overlayNum]})); return result; });
-  const handleVMixToggleMuteInput = (num: number) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Audio', num); setVmixInputs(prev=>prev.map(inp=>inp.number===num?{...inp,isAudioMuted:!inp.isAudioMuted}:inp)); return result; });
+  const refreshVMixState = async () => {
+    const state=await multiSoftwareService.getVMixState();
+    setVmixInputs(state.inputs);setVmixPreviewInput(state.preview);setVmixProgramInput(state.program);setVmixIsStreaming(state.isStreaming);setVmixIsRecording(state.isRecording);setVmixOverlays(state.overlays);
+    return state;
+  };
+  const handleVMixCut = () => reportAction(async () => { await multiSoftwareService.sendVMixCommand('Cut'); const state=await refreshVMixState(); if(state.program!==vmixPreviewInput) throw new Error('vMix não confirmou a troca para o Preview solicitado.'); return {success:true,message:'Cut confirmado pelo estado real do vMix.'}; });
+  const handleVMixFade = (durationMs = 1000) => reportAction(async () => { await multiSoftwareService.sendVMixCommand('Fade',undefined,durationMs); const state=await refreshVMixState(); if(state.program!==vmixPreviewInput) throw new Error('vMix não confirmou a transição Fade.'); return {success:true,message:'Fade confirmado pelo estado real do vMix.'}; });
+  const handleVMixQuickPlay = () => reportAction(async () => { throw new Error('QuickPlay desabilitado: a leitura XML usada pelo Hub não expõe estado de reprodução suficiente para confirmar a execução. Nenhum comando foi enviado.'); });
+  const handleVMixSelectInput = (num:number,target:'preview'|'program') => reportAction(async () => { await multiSoftwareService.sendVMixCommand(target==='preview'?'PreviewInput':'ActiveInput',num); const state=await refreshVMixState(); if((target==='preview'?state.preview:state.program)!==num) throw new Error('vMix não confirmou o input solicitado.'); return {success:true,message:'Input confirmado pelo estado real do vMix.'}; });
+  const handleVMixToggleOverlay = (overlayNum:number) => reportAction(async () => { const before=vmixOverlays[overlayNum]; if(typeof before!=='boolean') throw new Error('Estado atual do overlay '+overlayNum+' não foi fornecido pelo vMix.'); await multiSoftwareService.sendVMixCommand('OverlayInput'+overlayNum,6); const state=await refreshVMixState(); if(typeof state.overlays[overlayNum]!=='boolean'||state.overlays[overlayNum]===before) throw new Error('vMix não confirmou a mudança do overlay '+overlayNum+'.'); return {success:true,message:'Overlay '+overlayNum+' confirmado pelo estado XML do vMix.'}; });
+  const handleVMixToggleMuteInput = (num:number) => reportAction(async () => { const before=vmixInputs.find(i=>i.number===num); if(!before) throw new Error('Input não encontrado no estado atual do vMix.'); await multiSoftwareService.sendVMixCommand('Audio',num); const state=await refreshVMixState(); const after=state.inputs.find(i=>i.number===num); if(!after||after.isAudioMuted===before.isAudioMuted) throw new Error('vMix não confirmou a alteração de mute.'); return {success:true,message:'Mute confirmado pelo estado real do vMix.'}; });
 
   // Streamlabs Desktop
-  const handleSlobsSelectScene = (sceneId: string) => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('makeSceneActive','ScenesService',[sceneId]); setSlobsActiveScene(sceneId); setSlobsScenes(prev=>prev.map(s=>({...s,active:s.id===sceneId}))); return result; });
-  const handleSlobsToggleSourceVisibility = (sourceId: string) => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('setVisibility','SceneItem',[sourceId,true]); setSlobsScenes(prev=>prev.map(s=>({...s,sources:s.sources.map(src=>src.id===sourceId?{...src,visible:!src.visible}:src)}))); return result; });
+  const handleSlobsSelectScene = (sceneId:string) => reportAction(async () => { await multiSoftwareService.sendStreamlabsRPC('makeSceneActive','ScenesService',[sceneId]); const scenes=await multiSoftwareService.getStreamlabsScenes(); const active=scenes.find(s=>s.active); if(!active||active.id!==sceneId) throw new Error('Streamlabs não confirmou a cena ativa solicitada.'); setSlobsScenes(scenes);setSlobsActiveScene(active.id);return {success:true,message:'Cena ativa confirmada pelo Streamlabs.'}; });
+  const handleSlobsToggleSourceVisibility = (resourceId:string) => reportAction(async () => { const source=slobsScenes.flatMap(s=>s.sources).find(s=>s.resourceId===resourceId);if(!source)throw new Error('Fonte não encontrada na leitura atual do Streamlabs.');await multiSoftwareService.sendStreamlabsRPC('setVisibility',resourceId,[!source.visible]);const scenes=await multiSoftwareService.getStreamlabsScenes();const updated=scenes.flatMap(s=>s.sources).find(s=>s.resourceId===resourceId);if(!updated||updated.visible===source.visible)throw new Error('Streamlabs não confirmou a alteração de visibilidade.');setSlobsScenes(scenes);return {success:true,message:'Visibilidade confirmada pelo Streamlabs.'}; });
 
   // PRISM Live Studio
-  const handlePrismSelectScene = (sceneId: string, name: string) => reportAction(async () => { const result=await multiSoftwareService.sendPrismCommand('SetCurrentProgramScene',{sceneName:name}); setPrismActiveScene(sceneId); return result; });
+  const handlePrismSelectScene = (name:string) => reportAction(async () => { await multiSoftwareService.sendPrismCommand('SetCurrentProgramScene',{sceneName:name});const state=await multiSoftwareService.getPrismState();if(state.activeScene!==name)throw new Error('PRISM não confirmou a cena solicitada.');setPrismScenes(state.scenes);setPrismActiveScene(state.activeScene);setPrismIsStreaming(state.streaming);return {success:true,message:'Cena PRISM confirmada pela API OBS WebSocket.'}; });
 
   // Wirecast
 
@@ -299,7 +309,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               {selectedSoftware === 'vmix' ? 'vM' : selectedSoftware === 'streamlabs' ? 'SL' : selectedSoftware === 'prism' ? 'PR' : selectedSoftware === 'wirecast' ? 'WC' : selectedSoftware === 'meld' ? 'MS' : 'SB'}
             </div>
             <div>
-              <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Conexão indisponível até existir uma API oficial suportada.</span>
+              <span className={`text-xs rounded-lg px-3 py-2 border font-bold ${simulationMode || currentConfig.isSimulated ? "bg-amber-100 text-amber-900 border-amber-300" : currentConfig.connected ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>{simulationMode || currentConfig.isSimulated ? "SIMULAÇÃO" : currentConfig.connected ? "PRODUÇÃO REAL" : "DESCONECTADO"}</span>
             </div>
           </div>
 
@@ -385,14 +395,6 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setConfigs((prev) => ({
-                  ...prev,
-                  [selectedSoftware]: { ...prev[selectedSoftware], isSimulated: !prev[selectedSoftware].isSimulated },
-                }));
-                
           </div>
 
         </div>
@@ -501,7 +503,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand('FadeToBlack'); setVmixFadeToBlack(v=>!v); return result; })}
+                onClick={() => reportAction(async () => { throw new Error('FadeToBlack desabilitado: a API de estado atual não permite confirmar o estado final. Nenhum comando foi enviado.'); })}
                 className={`h-16 rounded-xl font-bold text-xs uppercase shadow-sm active:scale-95 transition flex flex-col items-center justify-center gap-1 cursor-pointer border ${
                   vmixFadeToBlack
                     ? 'bg-amber-500 text-slate-950 border-amber-600 animate-pulse font-black'
@@ -627,19 +629,21 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               </h4>
               <div className="grid grid-cols-4 gap-2">
                 {[1, 2, 3, 4].map((ov) => {
-                  const isActive = vmixOverlays[ov];
+                  const isKnown = typeof vmixOverlays[ov] === 'boolean';
+                  const isActive = vmixOverlays[ov] === true;
                   return (
                     <button
                       key={ov}
                       type="button"
                       onClick={() => handleVMixToggleOverlay(ov)}
-                      className={`py-2 rounded-lg text-xs font-bold transition cursor-pointer border ${
+                      disabled={!isKnown}
+                      className={`py-2 rounded-lg text-xs font-bold transition border ${!isKnown ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${
                         isActive
                           ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
                           : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                       }`}
                     >
-                      Overlay {ov} {isActive ? 'ON' : 'OFF'}
+                      Overlay {ov} {!isKnown ? 'DESCONHECIDO' : isActive ? 'ON' : 'OFF'}
                     </button>
                   );
                 })}
@@ -655,7 +659,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand(vmixIsStreaming?'StopStreaming':'StartStreaming'); setVmixIsStreaming(v=>!v); return result; })}
+                  onClick={() => reportAction(async () => { await multiSoftwareService.sendVMixCommand(vmixIsStreaming?'StopStreaming':'StartStreaming'); const state=await refreshVMixState(); if(state.isStreaming===vmixIsStreaming) throw new Error('vMix não confirmou a mudança do estado de transmissão.'); return {success:true,message:'Estado de transmissão confirmado pela API vMix.'}; })}
                   className={`py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                     vmixIsStreaming
                       ? 'bg-rose-600 text-white shadow-rose-600/20'
@@ -668,7 +672,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendVMixCommand(vmixIsRecording?'StopRecording':'StartRecording'); setVmixIsRecording(v=>!v); return result; })}
+                  onClick={() => reportAction(async () => { await multiSoftwareService.sendVMixCommand(vmixIsRecording?'StopRecording':'StartRecording'); const state=await refreshVMixState(); if(state.isRecording===vmixIsRecording) throw new Error('vMix não confirmou a mudança do estado de gravação.'); return {success:true,message:'Estado de gravação confirmado pela API vMix.'}; })}
                   className={`py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs ${
                     vmixIsRecording
                       ? 'bg-amber-600 text-white'
@@ -712,7 +716,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('toggleStreaming','StreamingService'); setSlobsIsStreaming(v=>!v); return result; })}
+                  onClick={() => reportAction(async () => { await multiSoftwareService.sendStreamlabsRPC('toggleStreaming','StreamingService'); const state=await multiSoftwareService.getStreamlabsStreamingStatus(); if(state===slobsIsStreaming) throw new Error('Streamlabs não confirmou a mudança do estado de transmissão.'); setSlobsIsStreaming(state); return {success:true,message:'Estado de transmissão confirmado pelo Streamlabs.'}; })}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                     slobsIsStreaming
                       ? 'bg-rose-600 text-white'
@@ -777,7 +781,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleSlobsToggleSourceVisibility(src.id)}
+                    onClick={() => handleSlobsToggleSourceVisibility(src.resourceId)}
                     className={`p-1.5 rounded-lg transition cursor-pointer ${
                       src.visible
                         ? 'bg-emerald-100 text-emerald-800'
@@ -846,17 +850,13 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
             {/* Cenas PRISM */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                { id: 'prism-scene-1', name: 'Câmera Principal + Filtro Beauty' },
-                { id: 'prism-scene-2', name: 'Tela do Celular + Avatar Interativo' },
-                { id: 'prism-scene-3', name: 'Abertura Vinheta PRISM Studio' },
-              ].map((sc) => {
-                const isActive = prismActiveScene === sc.id;
+              {prismScenes.map((sceneName) => {
+                const isActive = prismActiveScene === sceneName;
                 return (
                   <button
-                    key={sc.id}
+                    key={sceneName}
                     type="button"
-                    onClick={() => handlePrismSelectScene(sc.id, sc.name)}
+                    onClick={() => handlePrismSelectScene(sceneName)}
                     className={`p-4 rounded-xl border text-left transition cursor-pointer ${
                       isActive
                         ? 'bg-amber-50 border-amber-500 ring-2 ring-amber-500/30'
@@ -866,7 +866,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
                     <span className="text-[10px] font-bold text-amber-700 uppercase block mb-1">
                       {prismMode === 'vertical' ? 'Layout 9:16' : 'Layout 16:9'}
                     </span>
-                    <h5 className="font-bold text-xs text-slate-800">{sc.name}</h5>
+                    <h5 className="font-bold text-xs text-slate-800">{sceneName}</h5>
                   </button>
                 );
               })}
@@ -878,7 +878,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => reportAction(async () => { const result=await multiSoftwareService.sendPrismCommand('ToggleStream'); setPrismIsStreaming(v=>!v); return result; })}
+                onClick={() => reportAction(async () => { await multiSoftwareService.sendPrismCommand(prismIsStreaming?'StopStream':'StartStream'); const state=await multiSoftwareService.getPrismState(); if(state.streaming===prismIsStreaming) throw new Error('PRISM não confirmou a mudança do estado de transmissão.'); setPrismIsStreaming(state.streaming); return {success:true,message:'Estado de transmissão confirmado pelo PRISM.'}; })}
                 className={`ml-auto px-4 py-1.5 rounded-lg text-xs font-bold transition text-white cursor-pointer ${
                   prismIsStreaming ? 'bg-rose-600' : 'bg-amber-600 hover:bg-amber-700'
                 }`}

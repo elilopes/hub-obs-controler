@@ -24,9 +24,8 @@ import { RTMPDestination, CrossStreamCopyPayload } from '../types';
 
 interface MultiRTMPTabProps {
   destinations: RTMPDestination[];
-  onAddDestination: (dest: Omit<RTMPDestination, 'id'>) => void;
+  onAddDestination: (dest: Omit<RTMPDestination, 'id'>) => Promise<void> | void;
   onDeleteDestination: (id: string) => void;
-  onToggleDestination: (id: string) => void;
   onStartAllRTMP: () => void;
   onStopAllRTMP: () => void;
   onSyncAitumCanvas: () => void;
@@ -36,22 +35,23 @@ interface MultiRTMPTabProps {
   activeStreamKey?: string;
   streamKeyLabel?: string;
   onExecuteCrossCopy?: (payload: CrossStreamCopyPayload) => void;
+  pluginStatus?: { multiRtmp: 'unknown'|'installed'|'missing'; aitum: 'unknown'|'installed'|'missing' };
 }
 
 export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
   destinations,
   onAddDestination,
   onDeleteDestination,
-  onToggleDestination,
   onStartAllRTMP,
   onStopAllRTMP,
   onSyncAitumCanvas,
   onStartAitumVertical,
   onStopAitumVertical,
   aitumStreaming,
-  activeStreamKey = 'cgwr-kmv8-11fh-aaws-a51r',
-  streamKeyLabel = 'YouTube Live Principal',
+  activeStreamKey = '',
+  streamKeyLabel = 'Nenhuma conta autenticada',
   onExecuteCrossCopy,
+  pluginStatus = { multiRtmp: 'unknown', aitum: 'unknown' },
 }) => {
   const [name, setName] = useState('');
   const [server, setServer] = useState('');
@@ -76,7 +76,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
         name: 'YouTube Live (Google OAuth2)',
         platform: 'youtube',
         server: 'rtmp://a.rtmp.youtube.com/live2',
-        key: 'cgwr-kmv8-11fh-aaws-a51r',
+        key: activeStreamKey,
       };
     }
     if (crossSource === 'instagram') {
@@ -84,7 +84,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
         name: 'Instagram Live (Meta RTMPS)',
         platform: 'instagram',
         server: 'rtmps://live-upload.instagram.com:443/rtmp/',
-        key: 'live_891234710293_mX9aB8c7D6e5F4g3H2',
+        key: '',
       };
     }
     if (crossSource === 'custom') {
@@ -92,14 +92,14 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
         name: 'Servidor / Perfil Customizado',
         platform: 'custom',
         server: customCrossServer || 'rtmp://localhost/live',
-        key: customCrossKey || 'stream_custom_key_relay',
+        key: customCrossKey,
       };
     }
     return {
       name: streamKeyLabel || 'Transmissão Ativa no Hub',
       platform: 'youtube',
       server: 'rtmp://a.rtmp.youtube.com/live2',
-      key: activeStreamKey || 'cgwr-kmv8-11fh-aaws-a51r',
+      key: activeStreamKey,
     };
   };
 
@@ -124,6 +124,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
 
   const handleConfirmCrossCopy = () => {
     const src = getSourceDetails();
+    if (!src.server || !src.key) { setCrossFeedback('Operação bloqueada: autentique a conta ou informe uma chave RTMP real. Nenhuma configuração foi alterada.'); return; }
     if (onExecuteCrossCopy) {
       onExecuteCrossCopy({
         sourceName: src.name,
@@ -162,33 +163,32 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !server.trim() || !key.trim()) return;
 
-    onAddDestination({
-      name,
-      server,
-      key,
-      enabled: true,
-      status: 'idle',
-      platform,
-    });
-
-    setName('');
-    setServer('');
-    setKey('');
+    try {
+      await onAddDestination({name,server,key,enabled:true,status:'idle',platform});
+      setName('');setServer('');setKey('');
+    } catch(error) { console.error('Falha ao adicionar destino Multi-RTMP:',error); }
   };
 
-  const handleSyncAitum = () => {
+  const handleSyncAitum = async () => {
     setIsSyncing(true);
-    onSyncAitumCanvas();
-    setTimeout(() => setIsSyncing(false), 1500);
+    try { await onSyncAitumCanvas(); } finally { setIsSyncing(false); }
   };
 
   const activeCount = destinations.filter((d) => d.status === 'streaming').length;
 
   return (
+    <div className="space-y-6">
+      <div className="space-y-3">
+      <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap gap-4 text-xs">
+        <span className="font-bold text-slate-700">Verificação de plugins OBS</span>
+        <span className={pluginStatus.multiRtmp==='installed'?'text-emerald-700':pluginStatus.multiRtmp==='missing'?'text-rose-700':'text-slate-500'}>Multi-RTMP: {pluginStatus.multiRtmp==='installed'?'Instalado e API respondendo':pluginStatus.multiRtmp==='missing'?'Ausente ou API incompatível':'Não verificado'}</span>
+        <span className={pluginStatus.aitum==='installed'?'text-emerald-700':pluginStatus.aitum==='missing'?'text-rose-700':'text-slate-500'}>Aitum Vertical: {pluginStatus.aitum==='installed'?'Instalado e API respondendo':pluginStatus.aitum==='missing'?'Ausente ou API incompatível':'Não verificado'}</span>
+      </div>
+    </div>
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       
       {/* Left Column: Sorayuki Multi-RTMP Destinations (7 Cols) */}
@@ -289,16 +289,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
                     >
                       <Share2 className="w-3.5 h-3.5" />
                     </button>
-                    <button
-                      onClick={() => onToggleDestination(dest.id)}
-                      className={`px-3 py-1.5 rounded text-xs font-bold transition ${
-                        dest.status === 'streaming'
-                          ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                          : 'bg-blue-600 hover:bg-blue-700 text-white'
-                      }`}
-                    >
-                      {dest.status === 'streaming' ? 'Parar' : 'Iniciar'}
-                    </button>
+                    <span className="text-xs text-slate-500">Controle pelo comando global Multi-RTMP</span>
                     <button
                       onClick={() => onDeleteDestination(dest.id)}
                       className="p-1.5 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition"
@@ -412,7 +403,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
           </div>
 
           <p className="text-xs text-slate-500 mb-4">
-            Sincroniza e transmite a tela em proporção vertical 9:16 (1080x1920) diretamente para TikTok, Instagram e Shorts.
+            Sincroniza a cena ativa do OBS com o canvas vertical Aitum 1080x1920 usando switch_scene e confirma o resultado consultando current_scene e status.
           </p>
 
           {/* 9:16 Canvas Mockup Frame */}
@@ -446,7 +437,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
               className="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-lg transition border border-slate-300 flex items-center justify-center gap-2"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>{isSyncing ? 'Sincronizando Resolução...' : 'Sincronizar Canvas Vertical (Aitum)'}</span>
+              <span>{isSyncing ? 'Sincronizando Resolução...' : 'Sincronizar Cena Vertical (Aitum)'}</span>
             </button>
 
             {aitumStreaming ? (
@@ -721,6 +712,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
         </div>
       )}
 
+    </div>
     </div>
   );
 };

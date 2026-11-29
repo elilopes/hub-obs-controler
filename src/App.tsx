@@ -56,6 +56,7 @@ import {
   OBSConnectionConfig, 
   StreamStats, 
   SceneItem, 
+  OBSSceneSource,
   RTMPDestination, 
   CrossStreamCopyPayload,
   AutomationRule,
@@ -84,6 +85,13 @@ import {
 } from 'lucide-react';
 import { obsService } from './services/obsWebSocketService';
 import { ProfileManager } from './services/profileManager';
+import { OBSSceneSourcesTab } from './components/OBSSceneSourcesTab';
+import { obsAdapter } from './services/communication/obsAdapter';
+import { commandBus } from './services/communication/commandBus';
+import { studioAdapterRegistry } from './services/communication/adapterRegistry';
+import { smartDuckingController } from './services/audio/smartDuckingController';
+import { eventAutomationService } from './services/automation/eventAutomationService';
+import { sendPTZCommand } from './services/ptz/ptzClient';
 
 export default function App() {
   const [lang, setLang] = useState<"pt" | "en">("pt");
@@ -122,7 +130,7 @@ export default function App() {
   const currentLabels = t[lang];
   // Navigation
   const [activeTab, setActiveTab] = useState<
-    'master' | 'multisoftware' | 'quality' | 'screen_recorder' | 'scripts' | 'media' | 'ticker' | 'vdo' | 'multirtmp' | 'switcher' | 'logins' | 'manual'
+    'master' | 'multisoftware' | 'quality' | 'screen_recorder' | 'scripts' | 'media' | 'ticker' | 'vdo' | 'multirtmp' | 'switcher' | 'sources' | 'logins' | 'manual'
   >('master');
 
   // Modals
@@ -180,6 +188,8 @@ export default function App() {
   // Scenes
   const [scenes, setScenes] = useState<SceneItem[]>([]);
   const [currentScene, setCurrentScene] = useState('');
+  const [sceneSources,setSceneSources]=useState<OBSSceneSource[]>([]);
+  const [sceneSourcesLoading,setSceneSourcesLoading]=useState(false);
 
   // PTZ Virtual Camera state
   const [ptzState, setPtzState] = useState({ panX: 0, panY: 0, zoom: 1.0 });
@@ -187,37 +197,20 @@ export default function App() {
 
   // Audio Mixer State (Microfone inicia sempre desativado por padrão / Proteção Hot Mic)
   const [volume, setVolume] = useState(0);
-  const [filtersEnabled, setFiltersEnabled] = useState(true);
-  const [smartDucking, setSmartDucking] = useState(true);
+  const [filtersEnabled, setFiltersEnabled] = useState(false);
+  const [smartDucking, setSmartDucking] = useState(false);
+  const [audioMeterLevel,setAudioMeterLevel]=useState(0);
 
   // Stream Key State (Status da Chave de Transmissão para o LED Stream Key ON/OFF)
-  const [activeStreamKey, setActiveStreamKey] = useState('cgwr-kmv8-11fh-aaws-a51r');
-  const [streamKeyLabel, setStreamKeyLabel] = useState('YouTube Live');
+  const [activeStreamKey, setActiveStreamKey] = useState('');
+  const [streamKeyLabel, setStreamKeyLabel] = useState('Nenhuma conta autenticada');
 
   // Multi-RTMP Destinations
-  const [destinations, setDestinations] = useState<RTMPDestination[]>([
-    {
-      id: 'dest-1',
-      name: 'Twitch TV Principal',
-      server: 'rtmp://live.twitch.tv/app',
-      key: 'live_789423_a99f01b',
-      enabled: true,
-      status: 'idle',
-      platform: 'twitch',
-    },
-    {
-      id: 'dest-2',
-      name: 'Kick Live Stream',
-      server: 'rtmps://fa723ac112e3.global-contribute.live-video.net:443/app',
-      key: 'sk_us_live_8849',
-      enabled: true,
-      status: 'idle',
-      platform: 'kick',
-    },
-  ]);
+  const [destinations, setDestinations] = useState<RTMPDestination[]>([]);
 
   // Aitum Vertical state
   const [aitumStreaming, setAitumStreaming] = useState(false);
+  const [obsPluginStatus, setObsPluginStatus] = useState<{multiRtmp:'unknown'|'installed'|'missing';aitum:'unknown'|'installed'|'missing'}>({multiRtmp:'unknown',aitum:'unknown'});
 
   // Automation Rules
   const [rules, setRules] = useState<AutomationRule[]>([
@@ -265,6 +258,27 @@ export default function App() {
       setStatusMessage({ text: `Conectando ao OBS em ${profile.host}:${profile.port}...`, color: '#eab308' });
       try {
         const res = await obsService.connect(profile.host, profile.port, profile.password);
+        const pluginChecks = await Promise.allSettled([
+          obsService.verifyMultiRtmpPlugin(),
+          obsService.verifyAitumVerticalCanvas(1080,1920),
+        ]);
+        setObsPluginStatus({
+          multiRtmp: pluginChecks[0].status === 'fulfilled' ? 'installed' : 'missing',
+          aitum: pluginChecks[1].status === 'fulfilled' ? 'installed' : 'missing',
+        });
+        if(pluginChecks[1].status==='fulfilled')setAitumStreaming(pluginChecks[1].value.streaming);
+        try { const scene=await obsService.getCurrentScene();setSceneSources(await obsService.getSceneItems(scene)); } catch(sourceError){console.warn('Fontes OBS ainda não disponíveis:',sourceError);}
+        if(pluginChecks[0].status==='fulfilled'){
+          try {
+            const outputs=await obsService.getMultiRtmpOutputStatuses();
+            setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:item.server||'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
+          } catch(pluginError) {
+            setObsPluginStatus(prev=>({...prev,multiRtmp:'missing'}));
+            console.warn('OBS conectado; inventário Multi-RTMP indisponível:',pluginError);
+          }
+        }
+        try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){console.warn('Mixer inicial não disponível:',error);}
+        try { const filters=await obsService.getSourceFilters('Mic/Aux');if(filters.length)setFiltersEnabled(filters.every(filter=>filter.filterEnabled)); } catch(error){console.warn('Filtros iniciais não disponíveis:',error);}
         setObsConfig((prev) => ({
           ...prev,
           connected: true,
@@ -295,6 +309,8 @@ export default function App() {
   // Hook up OBS service events on mount
   useEffect(() => {
     obsService.onConnectionStateChange = (connected, error) => {
+      if(!connected){setSmartDucking(false);void smartDuckingController.stop().catch(restoreError=>console.warn('Restauração do Smart Ducking aguardando reconexão:',restoreError));}
+      else {void smartDuckingController.stop().catch(restoreError=>setStatusMessage({text:'OBS conectado, mas não foi possível restaurar o ganho anterior do Smart Ducking: '+(restoreError instanceof Error?restoreError.message:String(restoreError)),color:'#dc2626'}));}
       setObsConfig((prev) => ({
         ...prev,
         connected,
@@ -310,6 +326,7 @@ export default function App() {
 
     obsService.onSceneChange = (sceneName) => {
       setCurrentScene(sceneName);
+      void obsService.getSceneItems(sceneName).then(setSceneSources).catch(error=>console.warn('Não foi possível atualizar fontes da cena:',error));
       setScenes((prev) =>
         prev.map((s) => ({ ...s, active: s.name === sceneName }))
       );
@@ -330,6 +347,7 @@ export default function App() {
     obsService.onStatsUpdate = (updatedStats) => {
       setStats((prev) => ({ ...prev, ...updatedStats }));
     };
+    obsService.onInputVolumeMeters=(levels)=>{const mic=levels.find(item=>item.inputName==='Mic/Aux');if(mic)setAudioMeterLevel(Math.max(0,Math.min(100,(mic.peakDb+60)/60*100)));};
 
     // Auto-connect if initial active profile has autoConnect
     if (activeProfile.autoConnect && activeProfile.mode === 'direct') {
@@ -342,8 +360,19 @@ export default function App() {
   }, [activeProfile, handleConnectProfile]);
 
   // Telemetry is sourced exclusively from OBS WebSocket events and GetStats.
+  useEffect(()=>{eventAutomationService.setRules(rules);if(obsConfig.connected&&obsConfig.mode==='direct'&&isMonitoring)eventAutomationService.start();else eventAutomationService.stop();return()=>eventAutomationService.stop();},[rules,obsConfig.connected,obsConfig.mode,isMonitoring]);
 
   // Actions
+  const handleRefreshSceneSources=async()=>{
+    try{if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');setSceneSourcesLoading(true);const scene=await obsService.getCurrentScene();const items=await obsService.getSceneItems(scene);setCurrentScene(scene);setSceneSources(items);}
+    catch(error){setStatusMessage({text:'Falha ao consultar fontes OBS: '+(error instanceof Error?error.message:String(error)),color:'#dc2626'});}
+    finally{setSceneSourcesLoading(false);}
+  };
+  const handleToggleSceneSource=async(source:OBSSceneSource)=>{
+    try{if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');const actualScene=await obsService.getCurrentScene();if(actualScene!==currentScene)throw new Error('A cena ativa mudou; atualize a lista de fontes antes de controlar este item.');const next=!source.sceneItemEnabled;const command=await commandBus.execute({adapter:studioAdapterRegistry.require('obs'),operation:'source-visibility:'+currentScene+':'+source.sceneItemId,execute:()=>obsAdapter.setSceneItemVisibility(currentScene,source.sceneItemId,next),verify:async()=>{const items=await obsService.getSceneItems(currentScene);const item=items.find(entry=>entry.sceneItemId===source.sceneItemId);if(!item||item.sceneItemEnabled!==next)throw new Error('Visibilidade não confirmada.');return items;}});setSceneSources(command.data);setStatusMessage({text:'OBS confirmou fonte '+source.sourceName+' '+(next?'visível':'oculta')+'.',color:'#16a34a'});}
+    catch(error){setStatusMessage({text:'Falha ao alterar fonte OBS: '+(error instanceof Error?error.message:String(error)),color:'#dc2626'});}
+  };
+
   const handleToggleStream = async () => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('Conecte ao OBS em modo Direct. Demonstração não executa transmissões reais.');
@@ -430,42 +459,52 @@ export default function App() {
     };
   }, [hotkeys, stats.isStreaming, stats.isRecording, isVirtualCamActive, scenes]);
 
-  const handleSelectScene = async (sceneName: string) => {
+  const handleSelectScene = async (sceneName: string): Promise<boolean> => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
-      await obsService.setScene(sceneName);
-      setCurrentScene(sceneName);
-      setScenes((prev) => prev.map((s) => ({ ...s, active: s.name === sceneName })));
-      setStatusMessage({ text: `OBS confirmou a troca para a cena: ${sceneName}`, color: '#16a34a' });
-    } catch (err) { setStatusMessage({ text: `Falha ao trocar cena: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
+      const command=await commandBus.execute({adapter:studioAdapterRegistry.require('obs'),operation:'switch-scene:'+sceneName,execute:()=>obsAdapter.switchScene(sceneName),verify:async()=>{const current=await obsService.getCurrentScene();if(current!==sceneName)throw new Error('Cena atual: '+current);return current;}});
+      const confirmedScene = command.data;
+      setCurrentScene(confirmedScene);
+      setScenes((prev) => prev.map((s) => ({ ...s, active: s.name === confirmedScene })));
+      setStatusMessage({ text: 'OBS confirmou a troca para a cena: '+confirmedScene, color: '#16a34a' });
+      return true;
+    } catch (err) { setStatusMessage({ text: 'Falha ao trocar cena: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); return false; }
   };
 
   const handleCreateDefaultScenes = async () => {
-    if (obsConfig.mode === 'direct') {
-      try {
-        await obsService.createSceneCollection('Hub - Transmissão');
-      } catch (err) {
-        console.error('CreateSceneCollection error:', err);
-      }
-    }
-    setStatusMessage({ text: '🏗️ Coleção de Cenas "Hub - Transmissão" criada no OBS!', color: '#16a34a' });
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('Conecte ao OBS em Produção Real antes de criar a coleção.');
+      await obsService.createSceneCollection('Hub - Transmissão');
+      const current = await obsService.getCurrentSceneCollectionName();
+      if (current !== 'Hub - Transmissão') throw new Error('OBS não confirmou a coleção ativa solicitada.');
+      setStatusMessage({ text: 'Coleção Hub - Transmissão criada e confirmada pelo OBS.', color: '#16a34a' });
+    } catch(err) { setStatusMessage({ text: 'Falha ao criar coleção: '+(err instanceof Error?err.message:String(err)), color: '#dc2626' }); }
   };
 
   const handleInjectSources = async (vdoUrl: string, mediaPath: string) => {
-    setStatusMessage({ 
-      text: vdoUrl ? `✅ Câmera VDO.Ninja injetada na ${currentScene}` : `✅ Fontes de mídia aplicadas no OBS`, 
-      color: '#16a34a' 
-    });
+    try {
+      if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('Conecte ao OBS em Produção Real.');
+      if(!vdoUrl.trim()&&!mediaPath.trim())throw new Error('Informe uma URL VDO.Ninja ou um caminho de arquivo local.');
+      const scene=await obsService.getCurrentScene();const operations:Array<{name:string;run:()=>Promise<unknown>}>=[];
+      if(vdoUrl.trim())operations.push({name:'VDO.Ninja Browser Source',run:()=>obsAdapter.addBrowserSource(scene,'VDO.Ninja - Convidados',vdoUrl,1920,1080)});
+      if(mediaPath.trim())operations.push({name:'Fonte de mídia local',run:()=>obsAdapter.addMediaSource(scene,'Hub - Mídia',mediaPath)});
+      const results:Array<{status:'fulfilled';value:{name:string;result:unknown}}|{status:'rejected';name:string;reason:unknown}>=[];
+      for(const operation of operations){try{results.push({status:'fulfilled',value:{name:operation.name,result:await operation.run()}});}catch(reason){results.push({status:'rejected',name:operation.name,reason});}}
+      const added=results.filter(item=>item.status==='fulfilled').map(item=>item.value.name);
+      const failed=results.filter((item):item is {status:'rejected';name:string;reason:unknown}=>item.status==='rejected');
+      if(added.length){const refreshed=await obsService.getSceneItems(scene);setSceneSources(refreshed);}
+      if(failed.length)throw new Error((added.length?added.join(' e ')+' confirmada(s); ':'')+failed.map(item=>item.name+': '+String(item.reason instanceof Error?item.reason.message:item.reason)).join('; '));
+      setStatusMessage({text:added.join(' e ')+' adicionada(s)/atualizada(s) na cena '+scene+' e confirmada(s) pelo OBS.',color:'#16a34a'});
+    }
+    catch(err){setStatusMessage({text:'Falha ao adicionar fonte no OBS: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
   const handleTriggerMacro = async (macroName: string) => {
-    if (macroName === 'Focar_Camera') {
-      setPtzState({ panX: 0, panY: -20, zoom: 1.4 });
-      setStatusMessage({ text: '✨ Macro Move Transition: Focar Câmera ativada', color: '#2563eb' });
-    } else if (macroName === 'Modo_Gameplay') {
-      await handleSelectScene('Gameplay');
-      setPtzState({ panX: 120, panY: 90, zoom: 1.1 });
-      setStatusMessage({ text: '🎮 Macro: Modo Gameplay e layout ativados', color: '#16a34a' });
+    if (macroName === 'Focar_Camera') { await handlePTZControl('focus_auto'); return; }
+    if (macroName === 'Modo_Gameplay') {
+      const changed = await handleSelectScene('Gameplay');
+      if (!changed) return;
+      setStatusMessage({ text: 'Cena Gameplay confirmada pelo OBS. Controle PTZ não foi executado porque não há adaptador PTZ real conectado.', color: '#d97706' });
     }
   };
 
@@ -477,56 +516,52 @@ export default function App() {
     } catch (err) { setStatusMessage({ text: `Não foi possível salvar o Replay Buffer: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
-  const handlePTZControl = (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => {
-    setPtzState((prev) => {
-      let next = { ...prev };
-      const step = 20;
-      if (action === 'up') next.panY = Math.max(-120, prev.panY - step);
-      if (action === 'down') next.panY = Math.min(120, prev.panY + step);
-      if (action === 'left') next.panX = Math.max(-160, prev.panX - step);
-      if (action === 'right') next.panX = Math.min(160, prev.panX + step);
-      if (action === 'zoom_in') next.zoom = Math.min(2.5, +(prev.zoom + 0.2).toFixed(1));
-      if (action === 'zoom_out') next.zoom = Math.max(1.0, +(prev.zoom - 0.2).toFixed(1));
-      if (action === 'reset') next = { panX: 0, panY: 0, zoom: 1.0 };
-      return next;
-    });
+  const handlePTZControl = async (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset' | 'focus_auto') => {
+    try { if(obsConfig.mode!=='direct')throw new Error('PTZ bloqueado em Simulação.');await sendPTZCommand(action);if(action!=='reset'&&action!=='focus_auto'){await new Promise(resolve=>window.setTimeout(resolve,250));await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}setStatusMessage({text:action==='focus_auto'?'Autofoco confirmado pela câmera PTZ.':action==='reset'?'Posição Home confirmada pela câmera PTZ.':'Câmera PTZ confirmou o movimento '+action+' e a parada.',color:'#16a34a'}); }
+    catch(err){if(action!=='reset'&&action!=='focus_auto'){try{await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}catch(stopError){console.error('Parada de emergência PTZ não confirmada:',stopError);}}setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
-  const handleUpdateTicker = async (text: string, badge?: string) => {
+  const handleUpdateTicker = async (text: string, _isBlinking: boolean, _color: string, _speed: string, badge?: string) => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
-      await obsService.setTextSource('Letreiro_Aviso', badge ? `${badge} ${text}` : text);
-      setStatusMessage({ text: text ? 'Fonte de texto atualizada pelo OBS.' : 'Fonte de texto limpa pelo OBS.', color: '#16a34a' });
-    } catch (err) { setStatusMessage({ text: `Falha ao atualizar letreiro: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
+      const expected = badge ? badge+' '+text : text;
+      await obsService.setTextSource('Letreiro_Aviso', expected);
+      const actual = await obsService.getInputText('Letreiro_Aviso');
+      if (actual !== expected) throw new Error('OBS não confirmou o conteúdo atualizado do letreiro.');
+      setStatusMessage({ text: text ? 'Fonte de texto atualizada e verificada pelo OBS.' : 'Fonte de texto limpa e verificada pelo OBS.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: 'Falha ao atualizar letreiro: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); }
   };
 
   const handleApplyCustomProfile = async (platform: string, server: string, key: string) => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      if (!server.trim() || !key.trim()) throw new Error('Servidor RTMP e chave real são obrigatórios.');
       await obsService.setStreamServiceSettings('rtmp_custom', server, key);
-      setStatusMessage({ text: `Perfil ${platform.toUpperCase()} aplicado e confirmado pelo OBS.`, color: '#16a34a' });
+      const actual = await obsService.getStreamServiceSettings();
+      if (actual.streamServiceType !== 'rtmp_custom' || actual.streamServiceSettings.server !== server || actual.streamServiceSettings.key !== key) throw new Error('OBS não confirmou servidor e chave do perfil solicitado.');
+      setStatusMessage({ text: `Perfil ${platform.toUpperCase()} aplicado e verificado pelo OBS.`, color: '#16a34a' });
     } catch (err) { setStatusMessage({ text: `Falha ao aplicar perfil: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
-  const handleAddDestination = (dest: Omit<RTMPDestination, 'id'>) => {
-    setDestinations((prev) => [...prev, { ...dest, id: `dest-${Date.now()}` }]);
-    setStatusMessage({ text: `Destino RTMP "${dest.name}" adicionado!`, color: '#16a34a' });
+  const handleAddDestination = async (dest: Omit<RTMPDestination, 'id'>) => {
+    try {
+      if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('Conecte ao OBS em Produção Real.');
+      await obsService.verifyMultiRtmpPlugin();
+      const created=await obsService.addMultiRtmpTarget(dest.name,dest.server,dest.key,'RTMP');
+      const outputs=await obsService.getMultiRtmpOutputStatuses();
+      setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
+      setStatusMessage({text:'Destino '+created.name+' criado e configuração de servidor/chave confirmada pelo plugin Multi-RTMP.',color:'#16a34a'});
+    } catch(err){setStatusMessage({text:'Falha ao adicionar destino Multi-RTMP: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});throw err;}
   };
 
-  const handleDeleteDestination = (id: string) => {
-    setDestinations((prev) => prev.filter((d) => d.id !== id));
-  };
-
-  const handleToggleDestination = (id: string) => {
-    setDestinations((prev) =>
-      prev.map((d) => {
-        if (d.id === id) {
-          const isLive = d.status === 'streaming';
-          return { ...d, status: isLive ? 'idle' : 'streaming' };
-        }
-        return d;
-      })
-    );
+  const handleDeleteDestination = async (id: string) => {
+    try {
+      if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('Conecte ao OBS em Produção Real.');
+      await obsService.deleteMultiRtmpTarget(id);
+      const outputs=await obsService.getMultiRtmpOutputStatuses();
+      setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
+      setStatusMessage({text:'Destino removido e ausência confirmada pelo plugin.',color:'#16a34a'});
+    } catch(err){setStatusMessage({text:'Falha ao remover destino: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
   const runVendorAction = async (vendor: string, request: string, successText: string) => {
@@ -536,20 +571,67 @@ export default function App() {
       setStatusMessage({ text: successText, color: '#16a34a' }); return true;
     } catch (err) { setStatusMessage({ text: `Falha ${vendor}: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
   };
-  const handleStartAllRTMP = async () => { if (await runVendorAction('obs-multi-rtmp','StartAll','Plugin obs-multi-rtmp confirmou StartAll.')) setDestinations(prev=>prev.map(d=>({...d,status:'streaming'}))); };
-  const handleStopAllRTMP = async () => { if (await runVendorAction('obs-multi-rtmp','StopAll','Plugin obs-multi-rtmp confirmou StopAll.')) setDestinations(prev=>prev.map(d=>({...d,status:'idle'}))); };
-  const handleSyncAitum = async () => { await runVendorAction('aitum-vertical','SyncCanvas','Aitum confirmou SyncCanvas.'); };
-  const handleStartAitum = async () => { if (await runVendorAction('aitum-vertical','StartStreaming','Aitum confirmou StartStreaming.')) setAitumStreaming(true); };
-  const handleStopAitum = async () => { if (await runVendorAction('aitum-vertical','StopStreaming','Aitum confirmou StopStreaming.')) setAitumStreaming(false); };
+  const handleStartAllRTMP = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      await obsService.verifyMultiRtmpPlugin();
+      const before=await obsService.getMultiRtmpOutputStatuses();
+      if(!before.length)throw new Error('O plugin não possui destinos configurados.');
+      const startAck=await obsService.callVendor('sorayuki.multi_rtmp','start_all');
+      if(startAck.status!=='start_all_requested')throw new Error('Plugin não confirmou a solicitação start_all.');
+      const actual=await obsService.waitForMultiRtmpTargetStates(before.map(d=>({name:d.name,streaming:true})));
+      setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:'streaming'})));
+      setStatusMessage({text:'Todos os '+actual.length+' destinos reais do plugin foram confirmados transmitindo.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Falha ao confirmar destinos: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
+  const handleStopAllRTMP = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      await obsService.verifyMultiRtmpPlugin();
+      const before=await obsService.getMultiRtmpOutputStatuses();
+      if(!before.length)throw new Error('O plugin não possui destinos configurados.');
+      const stopAck=await obsService.callVendor('sorayuki.multi_rtmp','stop_all');
+      if(stopAck.status!=='stop_all_requested')throw new Error('Plugin não confirmou a solicitação stop_all.');
+      const actual=await obsService.waitForMultiRtmpTargetStates(before.map(d=>({name:d.name,streaming:false})));
+      setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:'idle'})));
+      setStatusMessage({text:'Parada confirmada em todos os '+actual.length+' destinos reais do plugin.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Falha ao confirmar parada: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
+  const handleSyncAitum = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      const result = await obsService.syncAitumVerticalScene(1080,1920);
+      setAitumStreaming(result.streaming);
+      setStatusMessage({text:'Aitum Vertical '+result.version+': cena '+result.scene+' sincronizada e confirmada no canvas 1080x1920. Transmissão '+(result.streaming?'ativa':'inativa')+'.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Validação Aitum falhou: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
+  const handleStartAitum = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      await obsService.callVendor('aitum-vertical-canvas','start_streaming',{width:1080,height:1920});
+      const status = await obsService.waitForAitumVerticalStatus(true,1080,1920);
+      setAitumStreaming(true); setStatusMessage({text:'Aitum confirmou streaming vertical ativo.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Falha ao iniciar Aitum: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
+  const handleStopAitum = async () => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
+      await obsService.callVendor('aitum-vertical-canvas','stop_streaming',{width:1080,height:1920});
+      const status = await obsService.waitForAitumVerticalStatus(false,1080,1920);
+      setAitumStreaming(false); setStatusMessage({text:'Aitum confirmou streaming vertical encerrado.',color:'#16a34a'});
+    } catch(err) { setStatusMessage({text:'Falha ao parar Aitum: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
+  };
 
   const handleToggleVirtualCam = async () => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
       const nextState = !isVirtualCamActive;
       if (nextState) await obsService.startVirtualCam(); else await obsService.stopVirtualCam();
-      setIsVirtualCamActive(nextState);
-      setStatusMessage({ text: nextState ? 'OBS confirmou a ativação da câmera virtual.' : 'OBS confirmou a desativação da câmera virtual.', color: '#16a34a' });
-    } catch (err) { setStatusMessage({ text: `Falha na câmera virtual: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
+      const confirmed = await obsService.getVirtualCamStatus();
+      if (confirmed !== nextState) throw new Error('OBS não confirmou o estado solicitado da câmera virtual.');
+      setIsVirtualCamActive(confirmed);
+      setStatusMessage({ text: confirmed ? 'OBS confirmou a ativação da câmera virtual.' : 'OBS confirmou a desativação da câmera virtual.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: 'Falha na câmera virtual: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); }
   };
 
   const handleExecuteCrossStreamCopy = (payload: CrossStreamCopyPayload) => {
@@ -608,8 +690,8 @@ export default function App() {
   };
 
   const handleTriggerRule = async (rule: AutomationRule) => {
-    await handleSelectScene(rule.targetScene);
-    setStatusMessage({ text: `⚡ Regra disparada -> Cena ${rule.targetScene}`, color: '#2563eb' });
+    const confirmed = await handleSelectScene(rule.targetScene);
+    if (confirmed) setStatusMessage({ text: 'Regra executada e cena '+rule.targetScene+' confirmada pelo OBS.', color: '#16a34a' });
   };
 
   const handleExportSwitcher = () => {
@@ -632,16 +714,15 @@ export default function App() {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
       if (type === 'record') throw new Error('Este formulário ainda não envia as configurações de encoder/gravação para o OBS.');
       await obsService.setVideoSettings(Math.round(liveConfig.fps * 100),100,liveConfig.width,liveConfig.height,liveConfig.width,liveConfig.height);
-      setStatusMessage({ text: `OBS confirmou resolução ${liveConfig.width}x${liveConfig.height} e ${liveConfig.fps} FPS. Bitrate e encoder não foram alterados por esta solicitação.`, color: '#16a34a' });
+      const actual = await obsService.getVideoSettings();
+      if(actual.outputWidth!==liveConfig.width||actual.outputHeight!==liveConfig.height||Math.abs(actual.fpsNumerator/actual.fpsDenominator-liveConfig.fps)>0.01) throw new Error('OBS não confirmou os parâmetros de vídeo solicitados.');
+      setStatusMessage({ text: 'OBS confirmou resolução '+actual.outputWidth+'x'+actual.outputHeight+' e '+(actual.fpsNumerator/actual.fpsDenominator)+' FPS. Bitrate e encoder não foram alterados.', color: '#16a34a' });
       return true;
     } catch (err) { setStatusMessage({ text: `Falha ao aplicar qualidade: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
   };
 
   const handleTriggerScriptSim = (scriptId: string, name: string) => {
-    setStatusMessage({
-      text: `✨ Script acionado no OBS: "${name}" (${scriptId})`,
-      color: '#9333ea',
-    });
+    setStatusMessage({ text: 'SIMULAÇÃO: script "'+name+'" ('+scriptId+') não foi executado no OBS. Integração de scripts ainda não conectada.', color: '#d97706' });
   };
 
   const handleTestConnection = async (profile: StudioProfile): Promise<{ success: boolean; message: string }> => {
@@ -685,6 +766,7 @@ export default function App() {
 
   const handleDisconnect = async () => {
     await obsService.disconnect();
+    setObsPluginStatus({multiRtmp:'unknown',aitum:'unknown'});
     setObsConfig((prev) => ({ ...prev, connected: false }));
     setStatusMessage({ text: 'Desconectado do OBS Studio', color: '#d97706' });
   };
@@ -700,6 +782,7 @@ export default function App() {
     { id: 'vdo', label: 'VDO.Ninja Room', icon: <Users className="w-4 h-4" /> },
     { id: 'multirtmp', label: 'Multi-RTMP & Aitum', icon: <Radio className="w-4 h-4" /> },
     { id: 'switcher', label: 'Automações & Regras', icon: <Workflow className="w-4 h-4" /> },
+    { id: 'sources', label: 'Fontes OBS', icon: <Layers className="w-4 h-4" /> },
     { id: 'logins', label: 'Logins & APIs', icon: <Key className="w-4 h-4" /> },
     { id: 'manual', label: 'Manual Técnico', icon: <BookOpen className="w-4 h-4" /> },
   ] as const;
@@ -707,6 +790,11 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
       
+      {obsConfig.mode === 'simulation' && (
+        <div className="bg-amber-100 border-b border-amber-300 px-4 py-2 text-center text-xs font-black tracking-widest text-amber-900">
+          SIMULAÇÃO — comandos reais do OBS e de programas externos estão bloqueados
+        </div>
+      )}
       {/* Top Header */}
       <Header
         obsConfig={obsConfig}
@@ -796,7 +884,7 @@ export default function App() {
         {/* Tab Content Panels */}
         <div className="animate-in fade-in duration-200">
           {activeTab === 'multisoftware' && (
-            <MultiSoftwareBroadcastTab />
+            <MultiSoftwareBroadcastTab simulationMode={obsConfig.mode === 'simulation'} />
           )}
 
           {activeTab === 'master' && (
@@ -843,42 +931,65 @@ export default function App() {
             <MediaAudioTab
               volume={volume}
               onVolumeChange={async (val) => {
-                setVolume(val);
-                if (obsConfig.mode === 'direct') {
+                try {
+                  if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado. Controle de áudio real indisponível.');
                   const dbVal = val === 0 ? -100 : (val / 100) * 60 - 60;
-                  await obsService.setVolume('Mic/Aux', dbVal);
-                  await obsService.setInputMute('Mic/Aux', val === 0);
-                }
-                if (val === 0) {
-                  setStatusMessage({ text: '🔒 Microfone silenciado / em espera (Hot Mic Safe)', color: '#dc2626' });
-                } else {
-                  setStatusMessage({ text: `🎤 Microfone ativo em ${val}% (${((val / 100) * 60 - 60).toFixed(1)} dB)`, color: '#16a34a' });
-                }
+                  const [previousDb,previousMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);
+                  try {
+                    await obsService.setVolume('Mic/Aux', dbVal);
+                    await obsService.setInputMute('Mic/Aux', val === 0);
+                    const [actualDb, actualMute] = await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);
+                    if (Math.abs(actualDb-dbVal)>0.2 || actualMute!==(val===0)) throw new Error('OBS não confirmou volume e mute solicitados.');
+                  } catch(operationError) {
+                    await obsService.setVolume('Mic/Aux',previousDb);
+                    await obsService.setInputMute('Mic/Aux',previousMute);
+                    const [rollbackDb,rollbackMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);
+                    if(Math.abs(rollbackDb-previousDb)>0.2||rollbackMute!==previousMute)throw new Error('Falha na operação e também na restauração do mixer; verifique o estado diretamente no OBS.');
+                    throw operationError;
+                  }
+                  setVolume(val);
+                  if (val === 0) setStatusMessage({ text: 'OBS confirmou microfone silenciado.', color: '#16a34a' });
+                  else setStatusMessage({ text: 'OBS confirmou volume '+val+'% ('+dbVal.toFixed(1)+' dB).', color: '#16a34a' });
+                } catch(err) { setStatusMessage({text:'Falha no controle de áudio: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
               }}
               filtersEnabled={filtersEnabled}
-              onToggleFilters={() => {
-                setFiltersEnabled(!filtersEnabled);
-                setStatusMessage({
-                  text: filtersEnabled ? 'Filtros de áudio desativados' : 'Filtros RNNoise ativados',
-                  color: '#16a34a',
-                });
+              audioMeterLevel={audioMeterLevel}
+              audioSourceName="Mic/Aux"
+              onToggleFilters={async (sourceName,enabled) => {
+                try { if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');const filters=await obsService.getSourceFilters(sourceName);if(!filters.length)throw new Error('Nenhum filtro real encontrado na fonte '+sourceName+'.');try{for(const filter of filters)if(filter.filterEnabled!==enabled)await obsAdapter.setFilterEnabled(sourceName,filter.filterName,enabled);const verified=await obsService.getSourceFilters(sourceName);if(verified.some(filter=>filter.filterEnabled!==enabled))throw new Error('Nem todos os filtros foram confirmados.');}catch(operationError){for(const filter of filters)await obsService.setSourceFilterEnabled(sourceName,filter.filterName,filter.filterEnabled);const restored=await obsService.getSourceFilters(sourceName);if(restored.some(item=>filters.find(old=>old.filterName===item.filterName)?.filterEnabled!==item.filterEnabled))throw new Error('Falha ao aplicar filtros e ao restaurar os estados anteriores.');throw operationError;}setFiltersEnabled(enabled);setStatusMessage({text:'OBS confirmou '+filters.length+' filtros '+(enabled?'ativados':'desativados')+' em '+sourceName+'.',color:'#16a34a'}); }
+                catch(err){setStatusMessage({text:'Falha nos filtros OBS: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
               }}
               smartDucking={smartDucking}
-              onToggleSmartDucking={() => {
-                setSmartDucking(!smartDucking);
-                setStatusMessage({
-                  text: smartDucking ? 'Smart ducking desativado' : 'Smart ducking ativado (-15dB)',
-                  color: '#16a34a',
-                });
+              onApplyCompressor={async (sourceName,settings) => {
+                if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');
+                const filters=await obsService.getSourceFilters(sourceName);
+                const compressor=filters.find(filter=>filter.filterKind==='compressor_filter');
+                if(!compressor)throw new Error('A fonte '+sourceName+' não possui filtro Compressor nativo. Adicione-o no OBS e tente novamente.');
+                const previous=compressor.filterSettings;
+                try {
+                  await obsService.setSourceFilterSettings(sourceName,compressor.filterName,settings);
+                  const actual=(await obsService.getSourceFilters(sourceName)).find(filter=>filter.filterName===compressor.filterName);
+                  for(const key of Object.keys(settings) as Array<keyof typeof settings>)if(Number(actual?.filterSettings[key])!==settings[key])throw new Error('OBS não confirmou o parâmetro '+key+'.');
+                } catch(error) {
+                  await obsService.setSourceFilterSettings(sourceName,compressor.filterName,previous);
+                  const restored=(await obsService.getSourceFilters(sourceName)).find(filter=>filter.filterName===compressor.filterName);
+                  if(!restored||Object.keys(previous).some(key=>JSON.stringify(restored.filterSettings[key])!==JSON.stringify(previous[key])))throw new Error('Falha ao aplicar o compressor e ao restaurar as configurações anteriores.');
+                  throw error;
+                }
+                setStatusMessage({text:'Compressor '+compressor.filterName+' atualizado e verificado no OBS.',color:'#16a34a'});
+              }}
+              onToggleSmartDucking={async (voiceInput,musicInput,enabled) => {
+                try { if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');if(enabled){smartDuckingController.configure({voiceInput,musicInput,thresholdDb:-32,duckDb:-15,attackMs:120,releaseMs:800,enabled:true});await smartDuckingController.start();}else await smartDuckingController.stop();setSmartDucking(enabled);setStatusMessage({text:enabled?'Smart Ducking ativo: medição real de '+voiceInput+' controla '+musicInput+'.':'Smart Ducking desativado; volume original da música restaurado e confirmado.',color:'#16a34a'}); }
+                catch(err){setStatusMessage({text:'Falha Smart Ducking: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
               }}
               onControlVideo={(action) => {
-                setStatusMessage({ text: `Reprodutor de Vídeo: ${action.toUpperCase()}`, color: '#2563eb' });
+                setStatusMessage({ text: `SIMULAÇÃO: comando de vídeo ${action.toUpperCase()} não enviado a um player externo.`, color: '#d97706' });
               }}
               onAdvanceSlide={() => {
-                setStatusMessage({ text: 'Apresentação: Próximo slide', color: '#2563eb' });
+                setStatusMessage({ text: 'SIMULAÇÃO: avanço de slide não conectado a um software de apresentação.', color: '#d97706' });
               }}
               onPreviousSlide={() => {
-                setStatusMessage({ text: 'Apresentação: Slide anterior', color: '#2563eb' });
+                setStatusMessage({ text: 'SIMULAÇÃO: retrocesso de slide não conectado a um software de apresentação.', color: '#d97706' });
               }}
               isStreaming={stats.isStreaming}
             />
@@ -901,17 +1012,21 @@ export default function App() {
               destinations={destinations}
               onAddDestination={handleAddDestination}
               onDeleteDestination={handleDeleteDestination}
-              onToggleDestination={handleToggleDestination}
               onStartAllRTMP={handleStartAllRTMP}
               onStopAllRTMP={handleStopAllRTMP}
               onSyncAitumCanvas={handleSyncAitum}
               onStartAitumVertical={handleStartAitum}
               onStopAitumVertical={handleStopAitum}
               aitumStreaming={aitumStreaming}
+              pluginStatus={obsPluginStatus}
               activeStreamKey={activeStreamKey}
               streamKeyLabel={streamKeyLabel}
               onExecuteCrossCopy={handleExecuteCrossStreamCopy}
             />
+          )}
+
+          {activeTab === 'sources' && (
+            <OBSSceneSourcesTab sceneName={currentScene} sources={sceneSources} connected={obsConfig.connected&&obsConfig.mode==='direct'} loading={sceneSourcesLoading} onRefresh={handleRefreshSceneSources} onToggle={handleToggleSceneSource} />
           )}
 
           {activeTab === 'switcher' && (

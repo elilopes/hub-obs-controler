@@ -1,5 +1,5 @@
 import OBSWebSocket from 'obs-websocket-js';
-import { SceneItem, StreamStats } from '../types';
+import { SceneItem, StreamStats, OBSSceneSource } from '../types';
 
 export class OBSWebSocketService {
   private obs: OBSWebSocket | null = null;
@@ -13,6 +13,12 @@ export class OBSWebSocketService {
   public onRecordStateChange?: (isRecording: boolean) => void;
   public onStatsUpdate?: (stats: Partial<StreamStats>) => void;
   public onVolumeChange?: (volumePercent: number) => void;
+  public onInputVolumeMeters?: (levels:Array<{inputName:string;peakDb:number}>)=>void;
+  private inputMeterListeners=new Set<(levels:Array<{inputName:string;peakDb:number}>)=>void>();
+  public subscribeInputVolumeMeters(listener:(levels:Array<{inputName:string;peakDb:number}>)=>void){this.inputMeterListeners.add(listener);return()=>this.inputMeterListeners.delete(listener);}
+  private automationListeners=new Set<(event:{type:string;at:number;payload:Record<string,unknown>})=>void>();
+  public subscribeAutomationEvents(listener:(event:{type:string;at:number;payload:Record<string,unknown>})=>void){this.automationListeners.add(listener);return()=>this.automationListeners.delete(listener);}
+  private emitAutomation(type:string,payload:Record<string,unknown>){for(const listener of this.automationListeners)listener({type,at:Date.now(),payload});}
 
   constructor() { this.createClient(); }
 
@@ -24,9 +30,14 @@ export class OBSWebSocketService {
       this.stopStatsPolling();
       this.onConnectionStateChange?.(false, 'Conexão com OBS encerrada.');
     });
-    this.obs.on('CurrentProgramSceneChanged', (data: { sceneName: string }) => this.onSceneChange?.(data.sceneName));
-    this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => this.onStreamStateChange?.(data.outputActive));
-    this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => this.onRecordStateChange?.(data.outputActive));
+    this.obs.on('CurrentProgramSceneChanged', (data: { sceneName: string }) => { this.onSceneChange?.(data.sceneName); this.emitAutomation('scene.changed',{sceneName:data.sceneName}); });
+    this.obs.on('MediaInputPlaybackEnded',(data:any)=>this.emitAutomation('media.ended',{inputName:data.inputName}));
+    this.obs.on('InputVolumeMeters',(data:any)=>{
+      const levels=Array.isArray(data.inputs)?data.inputs.map((input:any)=>{const peaks:number[]=[];const collect=(node:any):void=>{if(!Array.isArray(node))return;if(node.length>=2&&node.every((v:any)=>typeof v==='number')){peaks.push(node[1]);return;}node.forEach(collect);};collect(input.inputLevels);const peak=peaks.length?Math.max(...peaks):0;return {inputName:String(input.inputName||''),peakDb:peak>0?20*Math.log10(peak):-100};}).filter((x:any)=>x.inputName):[];
+      if(levels.length){this.onInputVolumeMeters?.(levels);for(const listener of this.inputMeterListeners)listener(levels);}
+    });
+    this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => { this.onStreamStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'stream.started':'stream.stopped',{}); });
+    this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => { this.onRecordStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'recording.started':'recording.stopped',{}); });
     this.obs.on('SceneListChanged', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
     this.obs.on('SceneCreated', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
   }
@@ -80,11 +91,48 @@ export class OBSWebSocketService {
   public async setScene(sceneName: string): Promise<void> {
     await this.requireConnection().call('SetCurrentProgramScene', { sceneName });
   }
-  public async startStream(): Promise<void> { await this.requireConnection().call('StartStream'); }
-  public async stopStream(): Promise<void> { await this.requireConnection().call('StopStream'); }
-  public async startRecord(): Promise<void> { await this.requireConnection().call('StartRecord'); }
-  public async stopRecord(): Promise<void> { await this.requireConnection().call('StopRecord'); }
+  public async getCurrentScene(): Promise<string> {
+    const result = await this.requireConnection().call('GetCurrentProgramScene');
+    if (typeof result.currentProgramSceneName !== 'string' || !result.currentProgramSceneName) throw new Error('OBS não retornou a cena ativa atual.');
+    return result.currentProgramSceneName;
+  }
+  public async getVideoSettings(): Promise<{baseWidth:number;baseHeight:number;outputWidth:number;outputHeight:number;fpsNumerator:number;fpsDenominator:number}> {
+    const result = await this.requireConnection().call('GetVideoSettings');
+    return {baseWidth:result.baseWidth,baseHeight:result.baseHeight,outputWidth:result.outputWidth,outputHeight:result.outputHeight,fpsNumerator:result.fpsNumerator,fpsDenominator:result.fpsDenominator};
+  }
+  public async getCurrentSceneCollectionName(): Promise<string> {
+    const result = await this.requireConnection().call('GetSceneCollectionList');
+    if (typeof result.currentSceneCollectionName !== 'string' || !result.currentSceneCollectionName) throw new Error('OBS não retornou a coleção ativa.');
+    return result.currentSceneCollectionName;
+  }
+  private async waitForOutputState(kind:'stream'|'record',expected:boolean,timeoutMs=10000){const deadline=Date.now()+timeoutMs;let last=false;while(Date.now()<deadline){const result=await this.requireConnection().call(kind==='stream'?'GetStreamStatus':'GetRecordStatus');last=Boolean(result.outputActive);if(last===expected)return;await new Promise(resolve=>setTimeout(resolve,250));}throw new Error('OBS não confirmou '+(kind==='stream'?'transmissão':'gravação')+' '+(expected?'ativa':'parada')+'; estado atual='+last+'.');}
+  public async startStream(): Promise<void> { await this.requireConnection().call('StartStream'); await this.waitForOutputState('stream',true); }
+  public async stopStream(): Promise<void> { await this.requireConnection().call('StopStream'); await this.waitForOutputState('stream',false); }
+  public async startRecord(): Promise<void> { await this.requireConnection().call('StartRecord'); await this.waitForOutputState('record',true); }
+  public async stopRecord(): Promise<void> { await this.requireConnection().call('StopRecord'); await this.waitForOutputState('record',false); }
   public async saveReplayBuffer(): Promise<void> { await this.requireConnection().call('SaveReplayBuffer'); }
+  public async getInputVolume(inputName: string): Promise<number> {
+    const result = await this.requireConnection().call('GetInputVolume', { inputName });
+    if (typeof result.inputVolumeDb !== 'number') throw new Error('OBS não retornou o volume atual da fonte '+inputName+'.');
+    return result.inputVolumeDb;
+  }
+  public async getInputMute(inputName: string): Promise<boolean> {
+    const result = await this.requireConnection().call('GetInputMute', { inputName });
+    if (typeof result.inputMuted !== 'boolean') throw new Error('OBS não retornou o estado de mute da fonte '+inputName+'.');
+    return result.inputMuted;
+  }
+  public async getStreamServiceSettings(): Promise<{streamServiceType:string;streamServiceSettings:Record<string,unknown>}> {
+    const result = await this.requireConnection().call('GetStreamServiceSettings');
+    if (typeof result.streamServiceType !== 'string' || !result.streamServiceSettings) throw new Error('OBS não retornou as configurações de serviço de transmissão.');
+    return result;
+  }
+  public async getInputText(inputName: string): Promise<string> {
+    const result = await this.requireConnection().call('GetInputSettings', { inputName });
+    const text = result.inputSettings?.text;
+    if (typeof text !== 'string') throw new Error('OBS não retornou o texto atual da fonte '+inputName+'.');
+    return text;
+  }
+
   public async setVolume(inputName: string, volumeDb: number): Promise<void> {
     await this.requireConnection().call('SetInputVolume', { inputName, inputVolumeDb: volumeDb });
   }
@@ -111,10 +159,158 @@ export class OBSWebSocketService {
     const result = await this.requireConnection().call('GetVirtualCamStatus');
     return result.outputActive;
   }
-  public async callVendor(vendorName: string, requestType: string, requestData?: Record<string, unknown>): Promise<unknown> {
-    return this.requireConnection().call('CallVendorRequest', { vendorName, requestType, requestData: requestData as any });
+  public async verifyVendorInstalled(vendorName: string): Promise<boolean> {
+    const probe = vendorName === 'aitum-vertical-canvas' ? 'version' : vendorName === 'sorayuki.multi_rtmp' ? 'list_targets' : '';
+    if (!probe) throw new Error('Não existe rotina de descoberta validada para o plugin '+vendorName+'.');
+    const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType: probe, requestData: {} });
+    const data = response.responseData;
+    if (!data || data.success === false || (vendorName === 'aitum-vertical-canvas' && data.success !== true)) throw new Error('Plugin/API '+vendorName+' não respondeu ao teste '+probe+'. Instale a versão compatível e reinicie o OBS.');
+    if (vendorName === 'sorayuki.multi_rtmp' && !Array.isArray(data.targets)) throw new Error('Multi-RTMP respondeu, mas não retornou a lista de destinos. A API compatível não está disponível.');
+    return true;
   }
 
+  public async callVendor(vendorName: string, requestType: string, requestData?: Record<string, unknown>): Promise<any> {
+    const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType, requestData: requestData as any });
+    if (response.responseData && (response.responseData.success === false || (typeof response.responseData.error==='string'&&response.responseData.error.length>0))) throw new Error(String(response.responseData.error || 'O plugin '+vendorName+' rejeitou '+requestType+'.'));
+    if (!response.responseData) throw new Error('OBS não retornou resposta do plugin '+vendorName+'.');
+    return response.responseData;
+  }
+
+  public async waitForAitumVerticalStatus(expectedStreaming: boolean, width = 1080, height = 1920, timeoutMs = 7000): Promise<{streaming:boolean;recording:boolean}> {
+    const deadline=Date.now()+timeoutMs;let lastError='';
+    while(Date.now()<deadline) {
+      try {
+        const status=await this.callVendor('aitum-vertical-canvas','status',{width,height});
+        if(status.success===true&&typeof status.streaming==='boolean'&&typeof status.recording==='boolean'&&status.streaming===expectedStreaming) return {streaming:status.streaming,recording:status.recording};
+        lastError='Estado atual streaming='+String(status.streaming);
+      } catch(error) { lastError=error instanceof Error?error.message:String(error); }
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    throw new Error('Aitum Vertical não confirmou '+(expectedStreaming?'início':'parada')+' em '+timeoutMs+'ms. '+lastError);
+  }
+
+  public async waitForMultiRtmpTargetStates(expected: Array<{name:string;streaming:boolean}>, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean;enabled:boolean;server?:string}>> {
+    if(!expected.length) throw new Error('Nenhum destino foi informado para validação.');
+    const deadline=Date.now()+timeoutMs;let lastError='';
+    while(Date.now()<deadline) {
+      try {
+        const outputs=await this.getMultiRtmpOutputStatuses();
+        const byName=new Map(outputs.map(o=>[o.name.trim().toLowerCase(),o]));
+        const mismatch=expected.filter(item=>byName.get(item.name.trim().toLowerCase())?.streaming!==item.streaming);
+        const unexpected=outputs.filter(item=>!expected.some(wanted=>wanted.name.trim().toLowerCase()===item.name.trim().toLowerCase()));
+        if(outputs.length!==expected.length||unexpected.length)mismatch.push(...unexpected.map(item=>({name:item.name,streaming:!item.streaming})));
+        if(!mismatch.length) return outputs;
+        lastError='Destinos sem estado esperado: '+mismatch.map(item=>item.name+'='+item.streaming).join(', ');
+      } catch(error) { lastError=error instanceof Error?error.message:String(error); }
+      await new Promise(resolve=>setTimeout(resolve,350));
+    }
+    throw new Error('Multi-RTMP não confirmou todos os destinos em '+timeoutMs+'ms. '+lastError);
+  }
+
+  public async syncAitumVerticalScene(width = 1080, height = 1920): Promise<{version:string;scene:string;streaming:boolean;recording:boolean}> {
+    await this.verifyVendorInstalled('aitum-vertical-canvas');
+    const scene = await this.getCurrentScene();
+    const switched = await this.callVendor('aitum-vertical-canvas','switch_scene',{scene});
+    if (switched.success !== true) throw new Error('Aitum Vertical não aceitou a troca de cena.');
+    let current:any=null;
+    const sceneDeadline=Date.now()+7000;
+    while(Date.now()<sceneDeadline) {
+      current=await this.callVendor('aitum-vertical-canvas','current_scene',{width,height});
+      if(current.success===true&&current.scene===scene) break;
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    if (current?.success !== true || current.scene !== scene) throw new Error('Aitum Vertical não confirmou a cena sincronizada. Esperada: '+scene+'; atual: '+String(current?.scene||'desconhecida'));
+    const status = await this.callVendor('aitum-vertical-canvas','status',{width,height});
+    if (status.success !== true || typeof status.streaming !== 'boolean' || typeof status.recording !== 'boolean') throw new Error('Aitum Vertical não confirmou o estado do canvas '+width+'x'+height+'.');
+    const version = await this.callVendor('aitum-vertical-canvas','version');
+    if (version.success !== true || typeof version.version !== 'string') throw new Error('Versão do Aitum Vertical não foi confirmada.');
+    return {version:version.version,scene,streaming:status.streaming,recording:status.recording};
+  }
+
+  public async verifyAitumVerticalCanvas(width = 1080, height = 1920): Promise<{ version: string; width: number; height: number; streaming: boolean; recording: boolean }> {
+    const vendorName = 'aitum-vertical-canvas';
+    await this.verifyVendorInstalled(vendorName);
+    const version = await this.callVendor(vendorName, 'version');
+    if (version.success !== true || typeof version.version !== 'string') throw new Error('Aitum Vertical não confirmou a versão da API.');
+    const status = await this.callVendor(vendorName, 'status', { width, height });
+    if (status.success !== true || typeof status.streaming !== 'boolean' || typeof status.recording !== 'boolean') throw new Error(`Aitum Vertical não confirmou o estado do canvas ${width}x${height}.`);
+    return { version: version.version, width, height, streaming: Boolean(status.streaming), recording: Boolean(status.recording) };
+  }
+
+  public async verifyMultiRtmpPlugin(): Promise<boolean> { return this.verifyVendorInstalled('sorayuki.multi_rtmp'); }
+
+  public async getMultiRtmpOutputStatuses(): Promise<Array<{ id: string; name: string; streaming: boolean; enabled:boolean; server?:string }>> {
+    const response = await this.callVendor('sorayuki.multi_rtmp', 'list_targets');
+    const outputs = response.targets ?? response.outputs ?? response.destinations;
+    if (!Array.isArray(outputs)) throw new Error('O plugin Multi-RTMP não forneceu uma lista de saídas válida; estado dos destinos permanece desconhecido.');
+    return outputs.map((item: any) => {
+      const id = String(item.id ?? item.key ?? '');
+      const name = String(item.name ?? item.title ?? '');
+      const raw = item.streaming ?? item.is_streaming ?? item.outputActive ?? item.isRunning;
+      if (!id || !name || typeof raw !== 'boolean') throw new Error('Resposta do Multi-RTMP sem identificador ou estado booleano por saída.');
+      return { id, name, streaming: raw, enabled: item.enabled !== false, server:typeof item.server==='string'?item.server:undefined };
+    });
+  }
+
+  public async addMultiRtmpTarget(name:string,server:string,streamKey:string,protocol='RTMP'):Promise<{id:string;name:string;streaming:boolean;enabled:boolean;server?:string}>{
+    if(!name.trim()||!server.trim()||!streamKey.trim())throw new Error('Nome, servidor RTMP e chave são obrigatórios.');
+    const created=await this.callVendor('sorayuki.multi_rtmp','add_target',{name:name.trim(),protocol});
+    if(created.status!=='target_added')throw new Error('Multi-RTMP não confirmou criação do destino.');
+    const deadline=Date.now()+5000;let target:any=null;
+    while(Date.now()<deadline){const list=await this.getMultiRtmpOutputStatuses();target=list.find(item=>item.name.toLowerCase()===name.trim().toLowerCase());if(target)break;await new Promise(resolve=>setTimeout(resolve,200));}
+    if(!target)throw new Error('Destino criado, mas não apareceu na leitura da lista do plugin.');
+    try {
+      const service=await this.callVendor('sorayuki.multi_rtmp','update_service_param',{id:target.id,key:'server',value:server.trim()});
+      if(service.status!=='service_param_updated')throw new Error('Plugin não confirmou a gravação do servidor RTMP.');
+      const key=await this.callVendor('sorayuki.multi_rtmp','update_stream_key',{id:target.id,streamKey});
+      if(key.status!=='stream_key_updated')throw new Error('Plugin não confirmou a gravação da chave de transmissão.');
+      const refreshed=await this.getMultiRtmpOutputStatuses();
+      const verified=refreshed.find(item=>item.id===target.id);
+      if(!verified||verified.name!==name.trim()||verified.server!==server.trim())throw new Error('O plugin não confirmou nome e servidor RTMP após a configuração. A chave foi aceita pelo ACK da API, mas não é exposta para leitura por segurança.');
+      return verified;
+    } catch(error) {
+      try { await this.deleteMultiRtmpTarget(target.id); }
+      catch(rollbackError) { throw new Error('Configuração do destino falhou e a remoção de segurança também falhou. Verifique o plugin OBS. '+String(rollbackError)); }
+      throw error;
+    }
+  }
+  public async deleteMultiRtmpTarget(id:string):Promise<void>{
+    const result=await this.callVendor('sorayuki.multi_rtmp','delete_target',{id});
+    if(result.status!=='target_deleted')throw new Error('Multi-RTMP não confirmou exclusão do destino.');
+    const remaining=await this.getMultiRtmpOutputStatuses();
+    if(remaining.some(item=>item.id===id))throw new Error('Destino ainda aparece na lista após solicitação de exclusão.');
+  }
+  public async createMediaSource(sceneName:string,sourceName:string,filePath:string):Promise<void>{
+    if(!filePath.trim())throw new Error('Informe o caminho local do arquivo de mídia.');
+    const client=this.requireConnection();
+    const list=await client.call('GetInputList');
+    const exists=Array.isArray(list.inputs)&&list.inputs.some((input:any)=>input.inputName===sourceName);
+    if(exists){
+      const current=await client.call('GetInputSettings',{inputName:sourceName});
+      if(current.inputKind!=='ffmpeg_source')throw new Error('Já existe uma fonte com esse nome, mas ela não é uma fonte de mídia.');
+      await client.call('SetInputSettings',{inputName:sourceName,inputSettings:{local_file:filePath.trim(),looping:false,clear_on_media_end:true},overlay:true});
+      const items=await client.call('GetSceneItemList',{sceneName});
+      if(!items.sceneItems.some((item:any)=>item.sourceName===sourceName))await client.call('CreateSceneItem',{sceneName,sourceName,sceneItemEnabled:true});
+    }else{
+      await client.call('CreateInput',{sceneName,inputName:sourceName,inputKind:'ffmpeg_source',inputSettings:{local_file:filePath.trim(),looping:false,clear_on_media_end:true},sceneItemEnabled:true});
+    }
+    const verified=await client.call('GetInputSettings',{inputName:sourceName});
+    if(verified.inputKind!=='ffmpeg_source'||verified.inputSettings?.local_file!==filePath.trim())throw new Error('OBS não confirmou a fonte de mídia e o caminho local configurado.');
+  }
+  public async getSceneItems(sceneName:string):Promise<OBSSceneSource[]>{
+    const result=await this.requireConnection().call('GetSceneItemList',{sceneName});
+    if(!Array.isArray(result.sceneItems))throw new Error('OBS não retornou as fontes da cena '+sceneName+'.');
+    return result.sceneItems.map((item:any)=>{
+      if(typeof item.sceneItemId!=='number'||typeof item.sourceName!=='string'||typeof item.sceneItemEnabled!=='boolean')throw new Error('OBS retornou um item de cena sem ID, nome ou visibilidade verificável.');
+      return {sceneItemId:item.sceneItemId,sourceName:item.sourceName,sceneItemEnabled:item.sceneItemEnabled};
+    });
+  }
+  public async setSceneItemEnabled(sceneName:string,sceneItemId:number,enabled:boolean):Promise<void>{
+    await this.requireConnection().call('SetSceneItemEnabled',{sceneName,sceneItemId,sceneItemEnabled:enabled});
+    const items=await this.getSceneItems(sceneName);
+    const actual=items.find(item=>item.sceneItemId===sceneItemId);
+    if(!actual||actual.sceneItemEnabled!==enabled)throw new Error('OBS não confirmou a visibilidade da fonte solicitada.');
+  }
   public async fetchScenes(): Promise<SceneItem[]> {
     const client = this.requireConnection();
     const response = await client.call('GetSceneList');
@@ -140,6 +336,37 @@ export class OBSWebSocketService {
   public async setVideoSettings(fpsNumerator: number, fpsDenominator: number, baseWidth: number, baseHeight: number, outputWidth: number, outputHeight: number): Promise<boolean> {
     await this.requireConnection().call('SetVideoSettings', { fpsNumerator, fpsDenominator, baseWidth, baseHeight, outputWidth, outputHeight });
     return true;
+  }
+  public async getInputSettings(inputName:string):Promise<{inputKind:string;inputSettings:Record<string,unknown>}> {
+    const result=await this.requireConnection().call('GetInputSettings',{inputName});
+    if(typeof result.inputKind!=='string'||!result.inputSettings)throw new Error('OBS não retornou configurações verificáveis para '+inputName+'.');
+    return {inputKind:result.inputKind,inputSettings:result.inputSettings};
+  }
+  public async getSourceFilters(sourceName:string):Promise<Array<{filterName:string;filterEnabled:boolean;filterKind:string;filterSettings:Record<string,unknown>}>> {
+    const result=await this.requireConnection().call('GetSourceFilterList',{sourceName});
+    if(!Array.isArray(result.filters))throw new Error('OBS não retornou a lista de filtros de '+sourceName+'.');
+    return result.filters.map((filter:any)=>{if(typeof filter.filterName!=='string'||typeof filter.filterEnabled!=='boolean')throw new Error('Resposta de filtro sem nome ou estado booleano.');return {filterName:filter.filterName,filterEnabled:filter.filterEnabled,filterKind:String(filter.filterKind||'unknown'),filterSettings:filter.filterSettings||{}};});
+  }
+  public async setSourceFilterSettings(sourceName:string,filterName:string,filterSettings:Record<string,unknown>):Promise<void>{
+    await this.requireConnection().call('SetSourceFilterSettings',{sourceName,filterName,filterSettings:filterSettings as any,overlay:true});
+  }
+  public async setSourceFilterEnabled(sourceName:string,filterName:string,filterEnabled:boolean):Promise<void>{
+    await this.requireConnection().call('SetSourceFilterEnabled',{sourceName,filterName,filterEnabled});
+  }
+  public async createBrowserSource(sceneName:string,sourceName:string,url:string,width=1920,height=1080):Promise<void>{
+    if(!/^https:\/\//i.test(url))throw new Error('A URL da fonte Browser precisa usar HTTPS.');
+    const client=this.requireConnection();
+    const list=await client.call('GetInputList');
+    const exists=Array.isArray(list.inputs)&&list.inputs.some((input:any)=>input.inputName===sourceName);
+    if(exists){
+      const current=await client.call('GetInputSettings',{inputName:sourceName});
+      if(current.inputKind!=='browser_source')throw new Error('Já existe uma fonte com esse nome, mas ela não é Browser Source.');
+      await client.call('SetInputSettings',{inputName:sourceName,inputSettings:{url,width,height,shutdown:true},overlay:true});
+      const sceneItems=await client.call('GetSceneItemList',{sceneName});
+      if(!sceneItems.sceneItems.some((item:any)=>item.sourceName===sourceName))await client.call('CreateSceneItem',{sceneName,sourceName,sceneItemEnabled:true});
+    }else{
+      await client.call('CreateInput',{sceneName,inputName:sourceName,inputKind:'browser_source',inputSettings:{url,width,height,shutdown:true},sceneItemEnabled:true});
+    }
   }
   public async setInputMute(inputName: string, inputMuted: boolean): Promise<boolean> {
     await this.requireConnection().call('SetInputMute', { inputName, inputMuted });

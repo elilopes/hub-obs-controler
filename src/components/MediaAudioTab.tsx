@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   Volume2, 
   VolumeX, 
@@ -31,9 +31,12 @@ interface MediaAudioTabProps {
   volume: number;
   onVolumeChange: (newVol: number) => void;
   filtersEnabled: boolean;
-  onToggleFilters: () => void;
+  onToggleFilters: (sourceName:string,enabled:boolean) => void;
   smartDucking: boolean;
-  onToggleSmartDucking: () => void;
+  onToggleSmartDucking: (voiceInput:string,musicInput:string,enabled:boolean) => void;
+  audioMeterLevel?: number;
+  audioSourceName?: string;
+  onApplyCompressor:(sourceName:string,settings:{threshold:number;ratio:number;attack_time:number;release_time:number})=>Promise<void>;
   onControlVideo: (action: 'play' | 'pause' | 'restart') => void;
   onAdvanceSlide: () => void;
   onPreviousSlide: () => void;
@@ -47,6 +50,9 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
   onToggleFilters,
   smartDucking,
   onToggleSmartDucking,
+  audioMeterLevel=0,
+  audioSourceName='Mic/Aux',
+  onApplyCompressor,
   onControlVideo,
   onAdvanceSlide,
   onPreviousSlide,
@@ -56,7 +62,8 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
   const [videoProgress, setVideoProgress] = useState(34);
   const [currentSlide, setCurrentSlide] = useState(1);
   const totalSlides = 12;
-  const [meterLevel, setMeterLevel] = useState(65);
+  const [voiceInput,setVoiceInput]=useState('Mic/Aux');
+  const [musicInput,setMusicInput]=useState('Music');
 
   // Audio Monitor States
   const [monitorDevice, setMonitorDevice] = useState<'headphones' | 'virtual_cable' | 'zoom_teams'>('zoom_teams');
@@ -68,7 +75,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
   const [compressorRatio, setCompressorRatio] = useState<number>(4);
   const [compressorAttack, setCompressorAttack] = useState<number>(6);
   const [compressorRelease, setCompressorRelease] = useState<number>(60);
-  const [isAudioMonitorActive, setIsAudioMonitorActive] = useState<boolean>(true);
+  const [isAudioMonitorActive, setIsAudioMonitorActive] = useState<boolean>(false);
   const [audioNotification, setAudioNotification] = useState<string | null>(null);
 
   const showAudioNotification = (msg: string) => {
@@ -76,16 +83,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
     setTimeout(() => setAudioNotification(null), 3500);
   };
 
-  // Simulated audio level bounce
-  useEffect(() => {
-    const interval = setInterval(() => {
-      const base = volume * 0.7;
-      const noise = (Math.random() - 0.5) * 15;
-      const nextLevel = Math.max(0, Math.min(100, base + noise));
-      setMeterLevel(nextLevel);
-    }, 200);
-    return () => clearInterval(interval);
-  }, [volume]);
+  const meterLevel=Math.max(0,Math.min(100,audioMeterLevel));
 
   const handleVideoAction = (action: 'play' | 'pause' | 'restart') => {
     if (action === 'play') setIsPlaying(true);
@@ -234,6 +232,18 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
             </div>
           </div>
 
+          {/* Real OBS source routing */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+            <label className="text-[10px] font-semibold text-slate-600">Fonte de filtros OBS
+              <input value={audioSourceName} readOnly className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs bg-slate-50" />
+            </label>
+            <label className="text-[10px] font-semibold text-slate-600">Fonte de voz (medição)
+              <input value={voiceInput} onChange={e=>setVoiceInput(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+            </label>
+            <label className="text-[10px] font-semibold text-slate-600">Fonte de música
+              <input value={musicInput} onChange={e=>setMusicInput(e.target.value)} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-xs" />
+            </label>
+          </div>
           {/* Audio Filters & Smart Ducking Switches */}
           <div className="mt-6 pt-4 border-t border-slate-100 space-y-3">
             <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 border border-slate-200">
@@ -245,7 +255,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
                 </div>
               </div>
               <button
-                onClick={onToggleFilters}
+                onClick={() => onToggleFilters(audioSourceName,!filtersEnabled)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                   filtersEnabled
                     ? 'bg-emerald-600 text-white shadow-sm'
@@ -265,7 +275,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
                 </div>
               </div>
               <button
-                onClick={onToggleSmartDucking}
+                onClick={() => onToggleSmartDucking(voiceInput,musicInput,!smartDucking)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
                   smartDucking
                     ? 'bg-indigo-600 text-white shadow-sm'
@@ -453,7 +463,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
             <div>
               <h3 className="font-bold text-slate-900 text-sm">Audio Monitor (Monitoramento & Roteamento Broadcast)</h3>
               <span className="text-[11px] text-slate-500">
-                Envia faixas de áudio específicas para saídas de hardware ou plataformas como Zoom e Teams, com compressor e equalizador dedicados.
+                Roteamento de hardware e EQ externo não estão conectados por este adaptador. O compressor OBS abaixo é aplicado e verificado de verdade.
               </span>
             </div>
           </div>
@@ -462,6 +472,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
             <label className="relative inline-flex items-center cursor-pointer">
               <input
                 type="checkbox"
+                disabled
                 checked={isAudioMonitorActive}
                 onChange={(e) => {
                   setIsAudioMonitorActive(e.target.checked);
@@ -472,7 +483,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
               <div className="w-11 h-6 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
             <span className="text-xs font-bold text-slate-700">
-              {isAudioMonitorActive ? 'Monitor ON' : 'Monitor OFF'}
+              Roteamento externo indisponível
             </span>
           </div>
         </div>
@@ -488,6 +499,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
             <div>
               <label className="text-[11px] font-semibold text-slate-600 block mb-1">Dispositivo de Envio</label>
               <select
+                disabled
                 value={monitorDevice}
                 onChange={(e) => {
                   setMonitorDevice(e.target.value as any);
@@ -513,6 +525,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
                   <button
                     key={track.num}
                     type="button"
+                    disabled
                     onClick={() => {
                       setMonitorTrack(track.num);
                       showAudioNotification(`Faixa ${track.num} roteada para saída`);
@@ -544,6 +557,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
                   <span className="font-mono font-bold text-emerald-700">{eqLow > 0 ? `+${eqLow}` : eqLow} dB</span>
                 </div>
                 <input
+                  disabled
                   type="range"
                   min="-12"
                   max="12"
@@ -649,7 +663,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
 
               <button
                 type="button"
-                onClick={() => showAudioNotification('✅ Configuração de Áudio Monitor aplicada no OBS Studio!')}
+                onClick={async () => { try { await onApplyCompressor(audioSourceName,{threshold:compressorThreshold,ratio:compressorRatio,attack_time:compressorAttack,release_time:compressorRelease});showAudioNotification('Parâmetros do compressor confirmados pelo OBS.'); } catch(error) { showAudioNotification('Falha ao aplicar compressor: '+(error instanceof Error?error.message:String(error))); } }}
                 className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-bold text-xs shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
