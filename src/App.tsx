@@ -474,16 +474,22 @@ export default function App() {
   const handleUpdateTicker = async (text: string, badge?: string) => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
-      await obsService.setTextSource('Letreiro_Aviso', badge ? `${badge} ${text}` : text);
-      setStatusMessage({ text: text ? 'Fonte de texto atualizada pelo OBS.' : 'Fonte de texto limpa pelo OBS.', color: '#16a34a' });
+      const expected = badge ? `${badge} ${text}` : text;
+      await obsService.setTextSource('Letreiro_Aviso', expected);
+      const actual = await obsService.getInputText('Letreiro_Aviso');
+      if (actual !== expected) throw new Error('OBS não confirmou o conteúdo atualizado do letreiro.');
+      setStatusMessage({ text: text ? 'Fonte de texto atualizada e verificada pelo OBS.' : 'Fonte de texto limpa e verificada pelo OBS.', color: '#16a34a' });
     } catch (err) { setStatusMessage({ text: `Falha ao atualizar letreiro: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleApplyCustomProfile = async (platform: string, server: string, key: string) => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      if (!server.trim() || !key.trim()) throw new Error('Servidor RTMP e chave real são obrigatórios.');
       await obsService.setStreamServiceSettings('rtmp_custom', server, key);
-      setStatusMessage({ text: `Perfil ${platform.toUpperCase()} aplicado e confirmado pelo OBS.`, color: '#16a34a' });
+      const actual = await obsService.getStreamServiceSettings();
+      if (actual.streamServiceType !== 'rtmp_custom' || actual.streamServiceSettings.server !== server || actual.streamServiceSettings.key !== key) throw new Error('OBS não confirmou servidor e chave do perfil solicitado.');
+      setStatusMessage({ text: `Perfil ${platform.toUpperCase()} aplicado e verificado pelo OBS.`, color: '#16a34a' });
     } catch (err) { setStatusMessage({ text: `Falha ao aplicar perfil: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
@@ -880,6 +886,8 @@ export default function App() {
                   const dbVal = val === 0 ? -100 : (val / 100) * 60 - 60;
                   await obsService.setVolume('Mic/Aux', dbVal);
                   await obsService.setInputMute('Mic/Aux', val === 0);
+                  const [actualDb, actualMute] = await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);
+                  if (Math.abs(actualDb-dbVal)>0.2 || actualMute!==(val===0)) throw new Error('OBS não confirmou volume e mute solicitados.');
                   setVolume(val);
                   if (val === 0) setStatusMessage({ text: 'OBS confirmou microfone silenciado.', color: '#16a34a' });
                   else setStatusMessage({ text: 'OBS confirmou volume '+val+'% ('+dbVal.toFixed(1)+' dB).', color: '#16a34a' });
