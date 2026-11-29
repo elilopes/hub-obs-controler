@@ -114,6 +114,32 @@ export class MultiSoftwareService {
   }
   public disconnectSoftware(id:BroadcastSoftwareId){const ws=this.sockets.get(id);if(ws){ws.onclose=null;ws.close();this.sockets.delete(id);}const client=this.prismClients.get(id);if(client){void client.disconnect();this.prismClients.delete(id);}if(id==='meld'){this.meldApi=null;this.meldChannel=null;}this.update(id,{connected:false,connecting:false,isSimulated:false,lastPingMs:undefined});}
   private log(id:BroadcastSoftwareId,action:string,details:string){this.notify('actionExecuted',{software:id,action,details,timestamp:new Date().toLocaleTimeString()});}
+  public async getVMixState(): Promise<{inputs:VMixInputItem[];preview:number;program:number}> {
+    this.assertConnected('vmix');
+    const response=await this.httpRequest('vmix','/api/');
+    const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
+    if(xml.querySelector('parsererror')) throw new Error('XML de estado do vMix inválido.');
+    const preview=Number(xml.querySelector('preview')?.textContent||0);
+    const program=Number(xml.querySelector('active')?.textContent||0);
+    const inputs=Array.from(xml.querySelectorAll('inputs > input')).map((node,index)=>{
+      const number=Number(node.getAttribute('number')||index+1);
+      const type=(node.getAttribute('type')||'').toLowerCase();
+      const title=node.getAttribute('title')||node.textContent?.trim()||`Input ${number}`;
+      const kind:VMixInputItem['type']=type.includes('camera')?'camera':type.includes('audio')?'audio':type.includes('title')||type.includes('xaml')?'title':type.includes('desktop')?'desktop':'media';
+      return {number,name:title,type:kind,isAudioMuted:(node.getAttribute('muted')||'').toLowerCase()==='true',isActiveProgram:number===program,isActivePreview:number===preview};
+    });
+    return {inputs,preview,program};
+  }
+  public async getStreamlabsScenes(): Promise<StreamlabsScene[]> {
+    const response=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getScenes',params:{resource:'ScenesService'},id:`sl-scenes-${Date.now()}`});
+    const result=Array.isArray(response.result)?response.result:[];
+    return result.map((scene:any)=>({id:String(scene.id),name:String(scene.name),active:false,sources:[]}));
+  }
+  public async getStreamerBotActions(): Promise<StreamerBotAction[]> {
+    const response=await this.rpc('streamerbot',{request:'GetActions',id:`sb-actions-${Date.now()}`});
+    if(response.status!=='ok'||!Array.isArray(response.actions)) throw new Error('Streamer.bot retornou uma lista de ações inválida.');
+    return response.actions.map((action:any)=>({id:String(action.id),name:String(action.name),group:String(action.group||''),enabled:Boolean(action.enabled)}));
+  }
   public async sendVMixCommand(func:string,input?:number|string,value?:string|number):Promise<{success:boolean;message:string}>{
     this.assertConnected('vmix');const q=new URLSearchParams({Function:func});if(input!==undefined)q.set('Input',String(input));if(value!==undefined)q.set('Value',String(value));
     await this.httpRequest('vmix',`/api/?${q.toString()}`);this.log('vmix',func,q.toString());return{success:true,message:`vMix confirmou a requisição ${func}.`};
