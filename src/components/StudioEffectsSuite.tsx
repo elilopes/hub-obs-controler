@@ -826,7 +826,7 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
                     Botão Esquerdo
                   </button>
                   <button
-                    onClick={() => void applyLiveEffect({ requires: 'plugin OBS Input Overlay com captura global do mouse' }, 'Mouse Overlay aplicado no OBS.')}
+                    disabled
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
                       mouseClicked === 'right' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700'
                     }`}
