@@ -1139,19 +1139,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Instagram OAuth2 Connection
-  const handleConnectInstagramOAuth2 = () => {
-    setIsInstagramAuthenticating(true);
-    setInstagramSuccessMsg(null);
-    setTimeout(() => {
-      setIsInstagramAuthenticating(false);
-      setIsInstagramConnected(true);
-      try {
-        localStorage.setItem('central_hub_ig_auth', 'true');
-      } catch {}
-      setInstagramSuccessMsg('Conta Instagram (@elias.lopes_live) autenticada com sucesso via Meta OAuth2!');
-      setTimeout(() => setInstagramSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectInstagramOAuth2 = () => { setIsInstagramConnected(false); setInstagramSuccessMsg('OAuth real do Instagram ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectInstagram = () => {
     setIsInstagramConnected(false);
@@ -1217,19 +1205,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Facebook Live OAuth2 Handlers (Meta Graph API)
-  const handleConnectFacebookOAuth2 = () => {
-    setIsFacebookAuthenticating(true);
-    setFacebookSuccessMsg(null);
-    setTimeout(() => {
-      setIsFacebookAuthenticating(false);
-      setIsFacebookConnected(true);
-      try {
-        localStorage.setItem('central_hub_fb_auth', 'true');
-      } catch {}
-      setFacebookSuccessMsg('Página do Facebook autenticada com sucesso via Meta Graph API!');
-      setTimeout(() => setFacebookSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectFacebookOAuth2 = () => { setIsFacebookConnected(false); setFacebookSuccessMsg('OAuth real do Facebook ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectFacebook = () => {
     setIsFacebookConnected(false);
@@ -1254,19 +1230,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // TikTok Live OAuth2 Handlers (TikTok Developer Live API)
-  const handleConnectTikTokOAuth2 = () => {
-    setIsTikTokAuthenticating(true);
-    setTikTokSuccessMsg(null);
-    setTimeout(() => {
-      setIsTikTokAuthenticating(false);
-      setIsTikTokConnected(true);
-      try {
-        localStorage.setItem('central_hub_tiktok_auth', 'true');
-      } catch {}
-      setTikTokSuccessMsg('Conta do TikTok autenticada! Chave de transmissão RTMP gerada via API.');
-      setTimeout(() => setTikTokSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectTikTokOAuth2 = () => { setIsTikTokConnected(false); setTikTokSuccessMsg('OAuth real do TikTok ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectTikTok = () => {
     setIsTikTokConnected(false);
@@ -1291,19 +1255,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Restream / StreamYard (Multi-Stream Nuvem Gratuita) Handlers
-  const handleConnectRestreamOAuth2 = () => {
-    setIsRestreamAuthenticating(true);
-    setRestreamSuccessMsg(null);
-    setTimeout(() => {
-      setIsRestreamAuthenticating(false);
-      setIsRestreamConnected(true);
-      try {
-        localStorage.setItem('central_hub_restream_auth', 'true');
-      } catch {}
-      setRestreamSuccessMsg('Workspace Restream / StreamYard autenticado! Plano Grátis de 2 Canais ativo.');
-      setTimeout(() => setRestreamSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectRestreamOAuth2 = () => { setIsRestreamConnected(false); setRestreamSuccessMsg('OAuth real do Restream ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectRestream = () => {
     setIsRestreamConnected(false);
@@ -1340,19 +1292,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     catch(error){setDiscordSuccessMsg('Falha ao desconectar Discord: '+(error instanceof Error?error.message:String(error)));}
   };
 
-  const handleConnectVimeoOAuth2 = () => {
-    setIsVimeoAuthenticating(true);
-    setVimeoSuccessMsg(null);
-    setTimeout(() => {
-      setIsVimeoAuthenticating(false);
-      setIsVimeoConnected(true);
-      try {
-        localStorage.setItem('central_hub_vimeo_auth', 'true');
-      } catch {}
-      setVimeoSuccessMsg('Conta corporativa Vimeo autenticada! Ponto de entrada RTMP configurado.');
-      setTimeout(() => setVimeoSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectVimeoOAuth2 = () => { setIsVimeoConnected(false); setVimeoSuccessMsg('OAuth real do Vimeo ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectVimeo = () => {
     setIsVimeoConnected(false);
@@ -1377,19 +1317,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Zoom Handlers (Zoom REST API v2 & Custom Live Streaming)
-  const handleConnectZoomOAuth2 = () => {
-    setIsZoomAuthenticating(true);
-    setZoomSuccessMsg(null);
-    setTimeout(() => {
-      setIsZoomAuthenticating(false);
-      setIsZoomConnected(true);
-      try {
-        localStorage.setItem('central_hub_zoom_auth', 'true');
-      } catch {}
-      setZoomSuccessMsg('Conta Zoom autenticada via REST API v2! Custom Live Streaming habilitado.');
-      setTimeout(() => setZoomSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectZoomOAuth2 = () => { setIsZoomConnected(false); setZoomSuccessMsg('OAuth real do Zoom ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectZoom = () => {
     setIsZoomConnected(false);
@@ -1440,19 +1368,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   // Microsoft Teams Handlers (Microsoft Graph API & RTMP-In)
-  const handleConnectTeamsOAuth2 = () => {
-    setIsTeamsAuthenticating(true);
-    setTeamsSuccessMsg(null);
-    setTimeout(() => {
-      setIsTeamsAuthenticating(false);
-      setIsTeamsConnected(true);
-      try {
-        localStorage.setItem('central_hub_teams_auth', 'true');
-      } catch {}
-      setTeamsSuccessMsg('Microsoft 365 / Entra ID autenticado! RTMP-In configurado para Town Halls.');
-      setTimeout(() => setTeamsSuccessMsg(null), 4000);
-    }, 1200);
-  };
+  const handleConnectTeamsOAuth2 = () => { setIsTeamsConnected(false); setTeamsSuccessMsg('OAuth real do Microsoft Teams ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
 
   const handleDisconnectTeams = () => {
     setIsTeamsConnected(false);
