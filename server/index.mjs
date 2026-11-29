@@ -1,13 +1,14 @@
 import http from 'node:http';
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
-import { extname, join, normalize, relative, isAbsolute } from 'node:path';
+import { randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
+import { readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
+import { extname, join, normalize, relative, isAbsolute, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DIST = join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || process.argv[2] || 3000);
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
+const OAUTH_STORE_PATH = process.env.OAUTH_STORE_PATH || join(ROOT,'data','oauth-sessions.enc');
 const sessions = new Map();
 const pendingStates = new Map();
 const providers = {
@@ -38,6 +39,34 @@ const providers = {
 };
 
 function scriptJson(value) { return JSON.stringify(value).replace(/</g, '\\u003c'); }
+function encryptionKey() {
+  const raw=process.env.OAUTH_TOKEN_ENCRYPTION_KEY||'';
+  if(!/^[a-f0-9]{64}$/i.test(raw)) throw new Error('Defina OAUTH_TOKEN_ENCRYPTION_KEY com 64 caracteres hexadecimais (32 bytes).');
+  return Buffer.from(raw,'hex');
+}
+async function persistSessions() {
+  const key=encryptionKey();
+  const serializable=[...sessions.entries()].map(([id,session])=>[id,{createdAt:session.createdAt,tokens:[...session.tokens.entries()]}]);
+  const iv=randomBytes(12);
+  const cipher=createCipheriv('aes-256-gcm',key,iv);
+  const encrypted=Buffer.concat([cipher.update(JSON.stringify(serializable),'utf8'),cipher.final()]);
+  const envelope=JSON.stringify({version:1,iv:iv.toString('base64'),tag:cipher.getAuthTag().toString('base64'),data:encrypted.toString('base64')});
+  await mkdir(dirname(OAUTH_STORE_PATH),{recursive:true});
+  const temp=OAUTH_STORE_PATH+'.tmp';
+  await writeFile(temp,envelope,{mode:0o600});
+  await rename(temp,OAUTH_STORE_PATH);
+}
+async function loadSessions() {
+  let raw;
+  try { raw=await readFile(OAUTH_STORE_PATH,'utf8'); } catch(error) { if(error.code==='ENOENT') return; throw error; }
+  const envelope=JSON.parse(raw);
+  if(envelope.version!==1) throw new Error('Versão do arquivo OAuth criptografado não suportada.');
+  const decipher=createDecipheriv('aes-256-gcm',encryptionKey(),Buffer.from(envelope.iv,'base64'));
+  decipher.setAuthTag(Buffer.from(envelope.tag,'base64'));
+  const plain=Buffer.concat([decipher.update(Buffer.from(envelope.data,'base64')),decipher.final()]).toString('utf8');
+  for(const [id,session] of JSON.parse(plain)) sessions.set(id,{createdAt:session.createdAt,tokens:new Map(session.tokens)});
+}
+
 function json(res, status, data) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(data));
@@ -52,6 +81,7 @@ function newSession(res) {
   const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
   res.setHeader('set-cookie', 'hub_session='+id+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000'+secure);
   sessions.set(id, { tokens: new Map(), createdAt: Date.now() });
+  void persistSessions().catch(error=>console.error('OAuth session persistence failed:',error.message));
   return id;
 }
 function sessionId(req,res) {
@@ -122,6 +152,7 @@ async function handleOAuth(req,res,url) {
   if (action==='start') {
     try {
       const config=providerConfig(provider);
+      encryptionKey();
       const sid=sessionId(req,res);
       const state=randomBytes(32).toString('hex');
       const verifier=randomBytes(48).toString('base64url');
@@ -163,6 +194,7 @@ async function handleOAuth(req,res,url) {
       if(!profile) throw new Error('O provedor não retornou uma identidade autenticada.');
       const session=sessions.get(sid);
       session.tokens.set(provider+':'+pending.purpose,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:granted.join(' '),profile,purpose:pending.purpose});
+      await persistSessions();
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});
       res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+scriptJson(provider)+',purpose:'+scriptJson(pending.purpose)+',profile:'+scriptJson(profile)+'},'+scriptJson(origin)+');window.close();</script></body></html>');
     } catch(error) { fail(error.message); }
@@ -172,7 +204,7 @@ async function handleOAuth(req,res,url) {
   if(action==='status'&&req.method==='GET') {
     let entry=session?.tokens.get(tokenKey);
     if(!entry) return json(res,200,{connected:false,provider});
-    try { entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry); } catch { entry=null; }
+    try { const oldExpiry=entry.expiresAt; entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry); if(entry&&entry.expiresAt!==oldExpiry) await persistSessions(); } catch { entry=null; }
     if(!entry) { session?.tokens.delete(tokenKey); return json(res,200,{connected:false,provider,purpose}); }
     return json(res,200,{connected:true,provider,profile:entry.profile,expiresAt:entry.expiresAt,scope:entry.scope,purpose:entry.purpose});
   }
@@ -185,6 +217,7 @@ async function handleOAuth(req,res,url) {
         await fetch(revoke,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:entry.accessToken,client_id:config.clientId,client_secret:config.clientSecret})});
       } catch {}
       session.tokens.delete(tokenKey);
+      await persistSessions();
     }
     return json(res,200,{connected:false,provider});
   }
@@ -209,4 +242,5 @@ const server=http.createServer(async(req,res)=>{
     res.writeHead(200,{'content-type':types[extname(file)]||'application/octet-stream','x-content-type-options':'nosniff'});res.end(data);
   } catch { res.writeHead(404);res.end('Not found'); }
 });
+await loadSessions();
 server.listen(PORT,'0.0.0.0',()=>console.log('Hub server listening on '+PORT));
