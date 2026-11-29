@@ -538,7 +538,8 @@ export default function App() {
       await obsService.verifyMultiRtmpPlugin();
       const before=await obsService.getMultiRtmpOutputStatuses();
       if(!before.length)throw new Error('O plugin não possui destinos configurados.');
-      await obsService.callVendor('sorayuki.multi_rtmp','start_all');
+      const startAck=await obsService.callVendor('sorayuki.multi_rtmp','start_all');
+      if(startAck.status!=='start_all_requested')throw new Error('Plugin não confirmou a solicitação start_all.');
       const actual=await obsService.waitForMultiRtmpTargetStates(before.map(d=>({name:d.name,streaming:true})));
       setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:'streaming'})));
       setStatusMessage({text:'Todos os '+actual.length+' destinos reais do plugin foram confirmados transmitindo.',color:'#16a34a'});
@@ -550,7 +551,8 @@ export default function App() {
       await obsService.verifyMultiRtmpPlugin();
       const before=await obsService.getMultiRtmpOutputStatuses();
       if(!before.length)throw new Error('O plugin não possui destinos configurados.');
-      await obsService.callVendor('sorayuki.multi_rtmp','stop_all');
+      const stopAck=await obsService.callVendor('sorayuki.multi_rtmp','stop_all');
+      if(stopAck.status!=='stop_all_requested')throw new Error('Plugin não confirmou a solicitação stop_all.');
       const actual=await obsService.waitForMultiRtmpTargetStates(before.map(d=>({name:d.name,streaming:false})));
       setDestinations(actual.map(d=>({id:d.id,name:d.name,server:'',key:'',enabled:d.enabled,status:'idle'})));
       setStatusMessage({text:'Parada confirmada em todos os '+actual.length+' destinos reais do plugin.',color:'#16a34a'});
