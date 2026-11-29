@@ -138,10 +138,10 @@ export class MultiSoftwareService {
     }));
   }
   public async getStreamlabsStreamingStatus(): Promise<boolean> {
-    const response=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getStreamingStatus',params:{resource:'StreamingService'},id:'sl-stream-'+Date.now()});
-    const value=response.result?.streaming ?? response.result?.isStreaming ?? response.result;
-    if(typeof value!=='boolean') throw new Error('Streamlabs não retornou um estado booleano de transmissão.');
-    return value;
+    const response=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getModel',params:{resource:'StreamingService'},id:'sl-stream-'+Date.now()});
+    const value=response.result?.streamingStatus;
+    if(typeof value!=='string'||!['live','offline','starting','ending','reconnecting'].includes(value)) throw new Error('Streamlabs não retornou um estado de transmissão reconhecido.');
+    return value==='live';
   }
   public async getPrismState(): Promise<{scenes:string[];activeScene:string;streaming:boolean}> {
     this.assertConnected('prism');const client=this.prismClients.get('prism');if(!client)throw new Error('Cliente PRISM indisponível.');
