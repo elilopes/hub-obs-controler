@@ -380,7 +380,11 @@ export class OBSWebSocketService {
     await this.setSourceFilterEnabled(sourceName,filterName,true);
     const verified=(await this.getSourceFilters(sourceName)).find(filter=>filter.filterName===filterName);
     if(!verified||verified.filterKind!==filterKind||!verified.filterEnabled)throw new Error('OBS não confirmou a criação/ativação do filtro '+filterName+'.');
-    for(const [key,value] of Object.entries(filterSettings))if(JSON.stringify(verified.filterSettings[key])!==JSON.stringify(value))throw new Error('OBS não confirmou o parâmetro '+key+' do filtro '+filterName+'.');
+    for(const [key,value] of Object.entries(filterSettings)){
+      const actual=verified.filterSettings[key];
+      const matches=typeof value==='number'&&typeof actual==='number'?Math.abs(actual-value)<=0.0001:JSON.stringify(actual)===JSON.stringify(value);
+      if(!matches)throw new Error('OBS não confirmou o parâmetro '+key+' do filtro '+filterName+'.');
+    }
   }
   public async setSourceFilterSettings(sourceName:string,filterName:string,filterSettings:Record<string,unknown>):Promise<void>{
     await this.requireConnection().call('SetSourceFilterSettings',{sourceName,filterName,filterSettings:filterSettings as any,overlay:true});

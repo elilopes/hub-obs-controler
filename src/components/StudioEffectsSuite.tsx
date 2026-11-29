@@ -216,21 +216,21 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       setLumTint(-4);
       setLumContrast(25);
       setLumSaturation(125);
-      triggerToast('🎬 LUT Teal & Orange (Blockbuster Hollywood) aplicado!');
+      triggerToast('Preset Teal & Orange selecionado; enviando filtro ao OBS...');
     } else if (lut === 'vintage') {
       setLumTempKelvin(5100);
       setLumContrast(5);
       setLumSaturation(85);
-      triggerToast('🎞️ LUT Vintage 35mm aplicado!');
+      triggerToast('Preset Vintage selecionado; enviando filtro ao OBS...');
     } else if (lut === 'film_noir') {
       setLumSaturation(0);
       setLumContrast(45);
-      triggerToast('📽️ LUT Film Noir (P&B Dramático) aplicado!');
+      triggerToast('Preset Film Noir selecionado; enviando filtro ao OBS...');
     } else if (lut === 'clean_studio') {
       setLumTempKelvin(5600);
       setLumContrast(12);
       setLumSaturation(105);
-      triggerToast('💡 Preset Clean Studio selecionado.');
+      triggerToast('Preset Clean Studio selecionado; enviando filtro ao OBS...');
     }
     void applyColorGrade(lut).catch(error => triggerToast('Falha no filtro de cor OBS: ' + (error instanceof Error ? error.message : String(error))));
   };
@@ -696,8 +696,8 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 <span className="w-12 h-12 rounded-full bg-emerald-500/80 flex items-center justify-center mx-auto mb-2 shadow-lg">
                   <Camera className="w-6 h-6 text-white" />
                 </span>
-                <span className="font-bold text-xs block">Apresentador Isolado (Recorte Limpo)</span>
-                <span className="text-[10px] text-emerald-300">Fundo removido sem pano verde</span>
+                <span className="font-bold text-xs block">Prévia de recorte — IA não conectada</span>
+                <span className="text-[10px] text-emerald-300">Processamento de fundo não aplicado</span>
               </div>
             </div>
           </div>
@@ -744,7 +744,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
               </div>
 
               <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs space-y-2">
-                <span className="font-bold text-slate-800 block">Teste ao Vivo:</span>
+                <span className="font-bold text-slate-800 block">Prévia local (não transmitida):</span>
                 <p className="text-slate-500 text-[11px]">
                   Pressione qualquer tecla no seu teclado físico ou clique nos botões do mouse abaixo para ver a iluminação instantânea.
                 </p>
@@ -1279,10 +1279,10 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
               >
                 <div className="flex justify-between items-center text-[10px]">
                   <span className="font-bold">Eixo 3D Spatial</span>
-                  <span className="bg-black/40 px-1.5 py-0.5 rounded font-mono">OBS Engine</span>
+                  <span className="bg-black/40 px-1.5 py-0.5 rounded font-mono">Prévia local</span>
                 </div>
                 <div className="text-center font-bold text-sm tracking-wide">
-                  Perspectiva 3D ao Vivo
+                  Prévia 3D local — não transmitida
                 </div>
                 <div className="text-[10px] text-cyan-200 text-center font-mono">
                   Pitch: {rotX}° | Yaw: {rotY}°
