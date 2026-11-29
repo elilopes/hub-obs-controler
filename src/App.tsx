@@ -1106,7 +1106,7 @@ export default function App() {
                 handleApplyCustomProfile(platform, server, key);
               }}
             />
-          </>)}}
+          </>)}
 
           {activeTab === 'manual' && <ManualTab />}
         </div>
