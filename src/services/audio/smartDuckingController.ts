@@ -17,6 +17,7 @@ export class SmartDuckingController {
   async start(){
     if(!this.config) throw new Error('Configure as fontes do Smart Ducking primeiro.');
     if(!obsService.getIsConnected()) throw new Error('OBS desconectado.');
+    if(this.ducked&&this.baseVolumeDb!==null)await this.stop();
     this.baseVolumeDb=await obsService.getInputVolume(this.config.musicInput);
     this.ducked=false;
     this.unsubscribeMeters?.();this.unsubscribeMeters=obsService.subscribeInputVolumeMeters(this.onMeters);
