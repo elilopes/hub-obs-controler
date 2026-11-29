@@ -763,7 +763,7 @@ Integra o plugin OBS Background Removal (filtro `background_removal`, pipeline M
                   <Camera className="w-6 h-6 text-white" />
                 </span>
                 <span className="font-bold text-xs block">Prévia local da composição</span>
-                <span className="text-[10px] text-emerald-300">A transmissão usa o filtro e a fonte de fundo do OBS</span>
+                <span className="text-[10px] text-emerald-300">Após aplicação, a live usa o filtro e a fonte de fundo do OBS</span>
               </div>
             </div>
           </div>

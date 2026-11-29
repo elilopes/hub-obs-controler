@@ -184,7 +184,7 @@ const PREFORMATTED_ALERTS: PreformattedAlert[] = [
   {
     id: 'tech-2',
     category: 'tecnico',
-    title: 'Qualidade 1080p60 Estável',
+    title: 'Qualidade Layout 1080p60 Estável',
     badge: '📶 STATUS HD',
     text: 'Transmissão fluindo a 1080p a 60 FPS com bitrate fixo e baixa latência garantida.',
     color: '#34d399',
@@ -778,12 +778,12 @@ export const TickerOverlayTab: React.FC<TickerOverlayTabProps> = ({
                 </h2>
               </div>
               <span className="text-[10px] font-mono font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-                AO VIVO
+                PRÉVIA LOCAL
               </span>
             </div>
             
             <p className="text-xs text-slate-500 mb-3">
-              Renderização visual em tempo real combinando o <strong>efeito de caixa</strong> e o <strong>efeito de texto</strong> selecionados.
+              Prévia no Hub. O letreiro só aparece na transmissão depois do envio e da confirmação do OBS.
             </p>
 
             {/* Virtual Live TV Canvas */}
@@ -793,12 +793,12 @@ export const TickerOverlayTab: React.FC<TickerOverlayTabProps> = ({
               <div className="flex justify-between items-start">
                 <div className="flex items-center gap-1.5 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded shadow">
                   <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                  <span>AO VIVO</span>
+                  <span>PRÉVIA</span>
                 </div>
                 
                 <div className="flex items-center gap-2">
                   <span className="text-[10px] font-mono text-emerald-400 bg-black/60 px-2 py-0.5 rounded">
-                    OBS 60FPS
+                    HUB PREVIEW
                   </span>
                   <span className="text-[10px] font-mono text-slate-300 bg-black/60 px-2 py-0.5 rounded">
                     1080p
