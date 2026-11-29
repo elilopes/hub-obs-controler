@@ -280,6 +280,23 @@ export class OBSWebSocketService {
     const remaining=await this.getMultiRtmpOutputStatuses();
     if(remaining.some(item=>item.id===id))throw new Error('Destino ainda aparece na lista após solicitação de exclusão.');
   }
+  public async createMediaSource(sceneName:string,sourceName:string,filePath:string):Promise<void>{
+    if(!filePath.trim())throw new Error('Informe o caminho local do arquivo de mídia.');
+    const client=this.requireConnection();
+    const list=await client.call('GetInputList');
+    const exists=Array.isArray(list.inputs)&&list.inputs.some((input:any)=>input.inputName===sourceName);
+    if(exists){
+      const current=await client.call('GetInputSettings',{inputName:sourceName});
+      if(current.inputKind!=='ffmpeg_source')throw new Error('Já existe uma fonte com esse nome, mas ela não é uma fonte de mídia.');
+      await client.call('SetInputSettings',{inputName:sourceName,inputSettings:{local_file:filePath.trim(),looping:false,clear_on_media_end:true},overlay:true});
+      const items=await client.call('GetSceneItemList',{sceneName});
+      if(!items.sceneItems.some((item:any)=>item.sourceName===sourceName))await client.call('CreateSceneItem',{sceneName,sourceName,sceneItemEnabled:true});
+    }else{
+      await client.call('CreateInput',{sceneName,inputName:sourceName,inputKind:'ffmpeg_source',inputSettings:{local_file:filePath.trim(),looping:false,clear_on_media_end:true},sceneItemEnabled:true});
+    }
+    const verified=await client.call('GetInputSettings',{inputName:sourceName});
+    if(verified.inputKind!=='ffmpeg_source'||verified.inputSettings?.local_file!==filePath.trim())throw new Error('OBS não confirmou a fonte de mídia e o caminho local configurado.');
+  }
   public async getSceneItems(sceneName:string):Promise<OBSSceneSource[]>{
     const result=await this.requireConnection().call('GetSceneItemList',{sceneName});
     if(!Array.isArray(result.sceneItems))throw new Error('OBS não retornou as fontes da cena '+sceneName+'.');
