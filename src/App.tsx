@@ -516,6 +516,7 @@ export default function App() {
       const targets = response.targets;
       if (!Array.isArray(targets) || !targets.length) throw new Error('Plugin não retornou destinos reais.');
       const enabled = destinations.filter(d => d.enabled);
+      if (!enabled.length) throw new Error('Nenhum destino habilitado foi configurado.');
       const missing = enabled.filter(d => !targets.some((t:any) => String(t.name).trim().toLowerCase()===d.name.trim().toLowerCase() && t.streaming===true));
       if (missing.length) throw new Error('Transmissão não confirmada para: '+missing.map(d=>d.name).join(', '));
       setDestinations(prev=>prev.map(d=>({...d,status:d.enabled?'streaming':d.status})));
@@ -530,6 +531,10 @@ export default function App() {
       const response = await obsService.callVendor('sorayuki.multi_rtmp','list_targets');
       const targets = response.targets;
       if (!Array.isArray(targets) || !targets.length) throw new Error('Plugin não retornou destinos reais.');
+      const enabled = destinations.filter(d=>d.enabled);
+      if (!enabled.length) throw new Error('Nenhum destino habilitado foi configurado.');
+      const missing = enabled.filter(d=>!targets.some((t:any)=>String(t.name).trim().toLowerCase()===d.name.trim().toLowerCase()));
+      if (missing.length) throw new Error('O plugin não confirmou estes destinos: '+missing.map(d=>d.name).join(', '));
       const active = targets.filter((t:any)=>t.streaming===true);
       if (active.length) throw new Error('Ainda existem destinos transmitindo: '+active.map((t:any)=>t.name).join(', '));
       setDestinations(prev=>prev.map(d=>({...d,status:'idle'})));
