@@ -169,25 +169,17 @@ export default function App() {
     isRecording: false,
     streamingTime: 0,
     recordingTime: 0,
-    cpuUsage: 14.2,
-    fps: 60.0,
-    bitrate: 6000,
+    cpuUsage: 0,
+    fps: 0,
+    bitrate: 0,
     droppedFrames: 0,
-    totalFrames: 14200,
-    memoryUsageMb: 320,
+    totalFrames: 0,
+    memoryUsageMb: 0,
   });
 
   // Scenes
-  const [scenes, setScenes] = useState<SceneItem[]>([
-    { id: '1', name: 'Cena_Principal', active: true, sourcesCount: 4, type: 'standard' },
-    { id: '2', name: 'Apresentacao', active: false, sourcesCount: 3, type: 'media' },
-    { id: '3', name: 'Gameplay', active: false, sourcesCount: 5, type: 'standard' },
-    { id: '4', name: 'Webcam_FullScreen', active: false, sourcesCount: 2, type: 'camera' },
-    { id: '5', name: 'Letreiro_Aviso', active: false, sourcesCount: 2, type: 'standard' },
-    { id: '6', name: 'BRB_Intervalo', active: false, sourcesCount: 3, type: 'media' },
-    { id: '7', name: 'Encerramento', active: false, sourcesCount: 2, type: 'media' },
-  ]);
-  const [currentScene, setCurrentScene] = useState('Cena_Principal');
+  const [scenes, setScenes] = useState<SceneItem[]>([]);
+  const [currentScene, setCurrentScene] = useState('');
 
   // PTZ Virtual Camera state
   const [ptzState, setPtzState] = useState({ panX: 0, panY: 0, zoom: 1.0 });
@@ -329,9 +321,7 @@ export default function App() {
     };
 
     obsService.onSceneListChange = (newScenes) => {
-      if (newScenes && newScenes.length > 0) {
-        setScenes(newScenes);
-      }
+      setScenes(newScenes);
     };
 
     obsService.onStreamStateChange = (isStreaming) => {
@@ -356,95 +346,23 @@ export default function App() {
     };
   }, [activeProfile, handleConnectProfile]);
 
-  // Telemetry Simulation Timer (runs when in simulation mode or when streaming)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (obsConfig.mode === 'simulation') {
-        setStats((prev) => {
-          let newStreamingTime = prev.streamingTime;
-          let newRecordingTime = prev.recordingTime;
-          let newBitrate = prev.bitrate;
-          let newCpu = prev.cpuUsage;
-
-          if (prev.isStreaming) {
-            newStreamingTime += 1;
-            newBitrate = Math.round(5900 + (Math.random() - 0.5) * 250);
-            newCpu = 22 + (Math.random() - 0.5) * 6;
-          } else {
-            newBitrate = 0;
-            newCpu = 12 + (Math.random() - 0.5) * 3;
-          }
-
-          if (prev.isRecording) {
-            newRecordingTime += 1;
-          }
-
-          return {
-            ...prev,
-            streamingTime: newStreamingTime,
-            recordingTime: newRecordingTime,
-            bitrate: newBitrate,
-            cpuUsage: Math.max(5, Math.min(95, newCpu)),
-            totalFrames: prev.totalFrames + (prev.isStreaming ? 60 : 0),
-            fps: prev.isStreaming ? 59.94 + (Math.random() - 0.5) * 0.2 : 60.0,
-          };
-        });
-      }
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [obsConfig.mode]);
+  // Telemetry is sourced exclusively from OBS WebSocket events and GetStats.
 
   // Actions
   const handleToggleStream = async () => {
-    if (stats.isStreaming) {
-      if (obsConfig.mode === 'direct') {
-        try {
-          await obsService.stopStream();
-        } catch (err) {
-          console.error('StopStream error:', err);
-        }
-      }
-      setStats((prev) => ({ ...prev, isStreaming: false, streamingTime: 0 }));
-      setStatusMessage({ text: 'Transmissão encerrada no OBS', color: '#dc2626' });
-    } else {
-      if (obsConfig.mode === 'direct') {
-        try {
-          await obsService.startStream();
-        } catch (err) {
-          console.error('StartStream error:', err);
-        }
-      }
-      setStats((prev) => ({ ...prev, isStreaming: true, streamingTime: 0 }));
-      setStatusMessage({ text: '🔴 TRANSMISSÃO AO VIVO INICIADA!', color: '#16a34a' });
-    }
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('Conecte ao OBS em modo Direct. Demonstração não executa transmissões reais.');
+      if (stats.isStreaming) { await obsService.stopStream(); setStatusMessage({ text: 'Solicitação de parada confirmada pelo OBS.', color: '#d97706' }); }
+      else { await obsService.startStream(); setStatusMessage({ text: 'Solicitação de início confirmada pelo OBS; aguardando evento de estado.', color: '#16a34a' }); }
+    } catch (err) { setStatusMessage({ text: `Falha ao controlar transmissão: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleToggleRecord = async () => {
-    if (stats.isRecording) {
-      if (obsConfig.mode === 'direct') {
-        try {
-          await obsService.stopRecord();
-        } catch (err) {
-          console.error('StopRecord error:', err);
-        }
-      }
-      setStats((prev) => ({ ...prev, isRecording: false, recordingTime: 0 }));
-      setStatusMessage({ 
-        text: '📁 Gravação salva no OBS! [Open Last Recording: Pasta de arquivos aberta automaticamente]', 
-        color: '#16a34a' 
-      });
-    } else {
-      if (obsConfig.mode === 'direct') {
-        try {
-          await obsService.startRecord();
-        } catch (err) {
-          console.error('StartRecord error:', err);
-        }
-      }
-      setStats((prev) => ({ ...prev, isRecording: true, recordingTime: 0 }));
-      setStatusMessage({ text: '⏺ Gravando localmente no OBS Studio...', color: '#16a34a' });
-    }
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('Conecte ao OBS em modo Direct. Demonstração não executa gravações reais.');
+      if (stats.isRecording) { await obsService.stopRecord(); setStatusMessage({ text: 'Solicitação de parada da gravação confirmada pelo OBS.', color: '#d97706' }); }
+      else { await obsService.startRecord(); setStatusMessage({ text: 'Solicitação de gravação confirmada pelo OBS; aguardando evento de estado.', color: '#16a34a' }); }
+    } catch (err) { setStatusMessage({ text: `Falha ao controlar gravação: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   // Global Hotkeys Listener
@@ -518,18 +436,13 @@ export default function App() {
   }, [hotkeys, stats.isStreaming, stats.isRecording, isVirtualCamActive, scenes]);
 
   const handleSelectScene = async (sceneName: string) => {
-    setCurrentScene(sceneName);
-    setScenes((prev) =>
-      prev.map((s) => ({ ...s, active: s.name === sceneName }))
-    );
-    if (obsConfig.mode === 'direct') {
-      try {
-        await obsService.setScene(sceneName);
-      } catch (err) {
-        console.error('SetScene error:', err);
-      }
-    }
-    setStatusMessage({ text: `Cena alterada para: ${sceneName}`, color: '#2563eb' });
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      await obsService.setScene(sceneName);
+      setCurrentScene(sceneName);
+      setScenes((prev) => prev.map((s) => ({ ...s, active: s.name === sceneName })));
+      setStatusMessage({ text: `OBS confirmou a troca para a cena: ${sceneName}`, color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Falha ao trocar cena: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleCreateDefaultScenes = async () => {
@@ -562,14 +475,11 @@ export default function App() {
   };
 
   const handleSaveReplay = async () => {
-    if (obsConfig.mode === 'direct') {
-      try {
-        await obsService.saveReplayBuffer();
-      } catch (err) {
-        console.error('Replay error:', err);
-      }
-    }
-    setStatusMessage({ text: '💾 Buffer de Replay salvo!', color: '#d97706' });
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      await obsService.saveReplayBuffer();
+      setStatusMessage({ text: 'OBS confirmou o comando de salvar Replay Buffer.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Não foi possível salvar o Replay Buffer: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handlePTZControl = (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => {
