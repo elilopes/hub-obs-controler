@@ -189,7 +189,7 @@ export class OBSWebSocketService {
     throw new Error('Aitum Vertical não confirmou '+(expectedStreaming?'início':'parada')+' em '+timeoutMs+'ms. '+lastError);
   }
 
-  public async waitForMultiRtmpTargetStates(expected: Array<{name:string;streaming:boolean}>, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean;enabled:boolean}>> {
+  public async waitForMultiRtmpTargetStates(expected: Array<{name:string;streaming:boolean}>, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean;enabled:boolean;server?:string}>> {
     if(!expected.length) throw new Error('Nenhum destino foi informado para validação.');
     const deadline=Date.now()+timeoutMs;let lastError='';
     while(Date.now()<deadline) {
@@ -239,7 +239,7 @@ export class OBSWebSocketService {
 
   public async verifyMultiRtmpPlugin(): Promise<boolean> { return this.verifyVendorInstalled('sorayuki.multi_rtmp'); }
 
-  public async getMultiRtmpOutputStatuses(): Promise<Array<{ id: string; name: string; streaming: boolean; enabled:boolean }>> {
+  public async getMultiRtmpOutputStatuses(): Promise<Array<{ id: string; name: string; streaming: boolean; enabled:boolean; server?:string }>> {
     const response = await this.callVendor('sorayuki.multi_rtmp', 'list_targets');
     const outputs = response.targets ?? response.outputs ?? response.destinations;
     if (!Array.isArray(outputs)) throw new Error('O plugin Multi-RTMP não forneceu uma lista de saídas válida; estado dos destinos permanece desconhecido.');
@@ -248,11 +248,11 @@ export class OBSWebSocketService {
       const name = String(item.name ?? item.title ?? '');
       const raw = item.streaming ?? item.is_streaming ?? item.outputActive ?? item.isRunning;
       if (!id || !name || typeof raw !== 'boolean') throw new Error('Resposta do Multi-RTMP sem identificador ou estado booleano por saída.');
-      return { id, name, streaming: raw, enabled: item.enabled !== false } as any;
+      return { id, name, streaming: raw, enabled: item.enabled !== false, server:typeof item.server==='string'?item.server:undefined };
     });
   }
 
-  public async addMultiRtmpTarget(name:string,server:string,streamKey:string,protocol='RTMP'):Promise<{id:string;name:string;streaming:boolean}>{
+  public async addMultiRtmpTarget(name:string,server:string,streamKey:string,protocol='RTMP'):Promise<{id:string;name:string;streaming:boolean;enabled:boolean;server?:string}>{
     if(!name.trim()||!server.trim()||!streamKey.trim())throw new Error('Nome, servidor RTMP e chave são obrigatórios.');
     const created=await this.callVendor('sorayuki.multi_rtmp','add_target',{name:name.trim(),protocol});
     if(created.status!=='target_added')throw new Error('Multi-RTMP não confirmou criação do destino.');
@@ -266,7 +266,7 @@ export class OBSWebSocketService {
       if(key.status!=='stream_key_updated')throw new Error('Plugin não confirmou a gravação da chave de transmissão.');
       const refreshed=await this.getMultiRtmpOutputStatuses();
       const verified=refreshed.find(item=>item.id===target.id);
-      if(!verified||verified.name!==name.trim())throw new Error('Destino não foi encontrado após a configuração.');
+      if(!verified||verified.name!==name.trim()||verified.server!==server.trim())throw new Error('O plugin não confirmou nome e servidor RTMP após a configuração. A chave foi aceita pelo ACK da API, mas não é exposta para leitura por segurança.');
       return verified;
     } catch(error) {
       try { await this.deleteMultiRtmpTarget(target.id); }
