@@ -174,6 +174,7 @@ const ptzCommands={
   stop:[0x81,0x01,0x06,0x01,0x00,0x00,0x03,0x03,0xff],
   zoom_stop:[0x81,0x01,0x04,0x07,0x00,0xff],
   reset:[0x81,0x01,0x06,0x04,0xff],
+  focus_auto:[0x81,0x01,0x04,0x38,0x02,0xff],
 };
 function isPrivateIPv4(host){
   const p=host.split('.').map(Number);
@@ -182,7 +183,7 @@ function isPrivateIPv4(host){
 }
 let ptzSequence=0;
 async function handlePTZ(req,res,url){
-  const match=url.pathname.match(/^\/api\/ptz\/(up|down|left|right|zoom_in|zoom_out|zoom_stop|stop|reset)$/);
+  const match=url.pathname.match(/^\/api\/ptz\/(up|down|left|right|zoom_in|zoom_out|zoom_stop|stop|reset|focus_auto)$/);
   if(!match||req.method!=='POST')return false;
   try{
     const origin=req.headers.origin;
