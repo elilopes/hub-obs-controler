@@ -214,6 +214,13 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
     void applyColorGrade(lut).catch(error => triggerToast('Falha no filtro de cor OBS: ' + (error instanceof Error ? error.message : String(error))));
   };
 
+  const applyFaceTracker = async (enabled: boolean, sensitivity = faceSensitivity, smoothness = faceSmoothness) => {
+    const sourceName = selectedFilterSource || sourceNames[0];
+    if (!sourceName) { triggerToast('Selecione uma fonte de vídeo da cena ativa para Face Tracking.'); return false; }
+    const settings = { track_z: 0.7, track_x: 0, track_y: 0, scale_max: 10, Kp: 0.01 + sensitivity / 100 * 1.99, Ki: 0.3, Td: 0.42, Tdlpf: smoothness / 100 * 5, Tdlpf_z: 6, att2_dB: -10 };
+    return applyLiveEffect({ sourceFilter: { sourceName, filterName: 'Hub Face Tracker', filterKind: 'face_tracker_filter', settings, enabled } }, enabled ? 'Face Tracker do OBS aplicado e confirmado em ' + sourceName + '.' : 'Face Tracker desativado e confirmado em ' + sourceName + '.');
+  };
+
   const applyColorGrade = async (lut: typeof selectedLut) => {
     const sourceName = selectedFilterSource || sourceNames[0];
     if (!sourceName) { triggerToast('Nenhuma fonte de vídeo encontrada na cena ativa.'); return; }
@@ -509,7 +516,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                   <input
                     type="checkbox"
                     checked={faceTrackingEnabled}
-                    onChange={(e) => { if (e.target.checked) void applyLiveEffect({ requires: 'plugin de face tracking compatível com OBS, com API de configuração documentada' }, 'Face Tracking ativado no OBS.'); else setFaceTrackingEnabled(false); }}
+                    onChange={(e) => { const enabled = e.target.checked; void applyFaceTracker(enabled).then(ok => { if (ok) setFaceTrackingEnabled(enabled); }); }}
                     className="sr-only peer"
                   />
                   <div className="w-11 h-6 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
@@ -539,7 +546,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="20"
                     max="100"
                     value={faceSensitivity}
-                    onChange={(e) => setFaceSensitivity(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setFaceSensitivity(value); if (faceTrackingEnabled) void applyFaceTracker(true, value, faceSmoothness); }}
                     className="w-full accent-blue-600"
                   />
                 </div>
@@ -554,7 +561,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="10"
                     max="100"
                     value={faceSmoothness}
-                    onChange={(e) => setFaceSmoothness(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setFaceSmoothness(value); if (faceTrackingEnabled) void applyFaceTracker(true, faceSensitivity, value); }}
                     className="w-full accent-blue-600"
                   />
                 </div>
