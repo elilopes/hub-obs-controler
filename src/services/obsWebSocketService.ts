@@ -31,7 +31,7 @@ export class OBSWebSocketService {
     this.obs.on('CurrentProgramSceneChanged', (data: { sceneName: string }) => { this.onSceneChange?.(data.sceneName); this.emitAutomation('scene.changed',{sceneName:data.sceneName}); });
     this.obs.on('MediaInputPlaybackEnded',(data:any)=>this.emitAutomation('media.ended',{inputName:data.inputName}));
     this.obs.on('InputVolumeMeters',(data:any)=>{
-      const levels=Array.isArray(data.inputs)?data.inputs.map((input:any)=>{const values=Array.isArray(input.inputLevels)?input.inputLevels.flat(Infinity).filter((v:any)=>typeof v==='number'&&Number.isFinite(v)):[];return {inputName:String(input.inputName||''),peakDb:values.length?Math.max(...values):-Infinity};}).filter((x:any)=>x.inputName&&Number.isFinite(x.peakDb)):[];
+      const levels=Array.isArray(data.inputs)?data.inputs.map((input:any)=>{const peaks:number[]=[];const collect=(node:any):void=>{if(!Array.isArray(node))return;if(node.length>=2&&node.every((v:any)=>typeof v==='number')){peaks.push(node[1]);return;}node.forEach(collect);};collect(input.inputLevels);const peak=peaks.length?Math.max(...peaks):0;return {inputName:String(input.inputName||''),peakDb:peak>0?20*Math.log10(peak):-100};}).filter((x:any)=>x.inputName):[];
       if(levels.length)this.onInputVolumeMeters?.(levels);
     });
     this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => { this.onStreamStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'stream.started':'stream.stopped',{}); });
