@@ -502,10 +502,6 @@ export default function App() {
     setDestinations((prev) => prev.filter((d) => d.id !== id));
   };
 
-  const handleToggleDestination = (_id: string) => {
-    setStatusMessage({ text: 'Estado do destino não pode ser alterado manualmente. Use o controle do plugin e aguarde a confirmação de transmissão.', color: '#d97706' });
-  };
-
   const runVendorAction = async (vendor: string, request: string, successText: string) => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
@@ -926,7 +922,6 @@ export default function App() {
               destinations={destinations}
               onAddDestination={handleAddDestination}
               onDeleteDestination={handleDeleteDestination}
-              onToggleDestination={handleToggleDestination}
               onStartAllRTMP={handleStartAllRTMP}
               onStopAllRTMP={handleStopAllRTMP}
               onSyncAitumCanvas={handleSyncAitum}
