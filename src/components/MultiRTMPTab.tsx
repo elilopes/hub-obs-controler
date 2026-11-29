@@ -24,7 +24,7 @@ import { RTMPDestination, CrossStreamCopyPayload } from '../types';
 
 interface MultiRTMPTabProps {
   destinations: RTMPDestination[];
-  onAddDestination: (dest: Omit<RTMPDestination, 'id'>) => void;
+  onAddDestination: (dest: Omit<RTMPDestination, 'id'>) => Promise<void> | void;
   onDeleteDestination: (id: string) => void;
   onStartAllRTMP: () => void;
   onStopAllRTMP: () => void;
@@ -163,22 +163,14 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
     setTimeout(() => setCopiedLink(false), 2000);
   };
 
-  const handleAdd = (e: React.FormEvent) => {
+  const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !server.trim() || !key.trim()) return;
 
-    onAddDestination({
-      name,
-      server,
-      key,
-      enabled: true,
-      status: 'idle',
-      platform,
-    });
-
-    setName('');
-    setServer('');
-    setKey('');
+    try {
+      await onAddDestination({name,server,key,enabled:true,status:'idle',platform});
+      setName('');setServer('');setKey('');
+    } catch(error) { console.error('Falha ao adicionar destino Multi-RTMP:',error); }
   };
 
   const handleSyncAitum = async () => {
