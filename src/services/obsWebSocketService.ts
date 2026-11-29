@@ -37,7 +37,7 @@ export class OBSWebSocketService {
       if(levels.length){this.onInputVolumeMeters?.(levels);for(const listener of this.inputMeterListeners)listener(levels);}
     });
     this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => { this.onStreamStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'stream.started':'stream.stopped',{}); });
-    this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => this.onRecordStateChange?.(data.outputActive));
+    this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => { this.onRecordStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'recording.started':'recording.stopped',{}); });
     this.obs.on('SceneListChanged', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
     this.obs.on('SceneCreated', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
   }
