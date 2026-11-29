@@ -375,7 +375,7 @@ export class OBSWebSocketService {
     if(!kinds.includes(filterKind))throw new Error('Este filtro não está disponível nesta instalação do OBS: '+filterKind+'.');
     const existing=(await this.getSourceFilters(sourceName)).find(filter=>filter.filterName===filterName);
     if(existing&&existing.filterKind!==filterKind)throw new Error('Já existe um filtro com esse nome e tipo diferente na fonte selecionada.');
-    if(!existing)await this.requireConnection().call('CreateSourceFilter',{sourceName,filterName,filterKind,filterSettings});
+    if(!existing)await this.requireConnection().call('CreateSourceFilter',{sourceName,filterName,filterKind,filterSettings:filterSettings as any});
     else await this.setSourceFilterSettings(sourceName,filterName,filterSettings);
     await this.setSourceFilterEnabled(sourceName,filterName,true);
     const verified=(await this.getSourceFilters(sourceName)).find(filter=>filter.filterName===filterName);
