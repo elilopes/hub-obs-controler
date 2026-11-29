@@ -164,6 +164,20 @@ export class OBSWebSocketService {
     return response.responseData;
   }
 
+  public async syncAitumVerticalScene(width = 1080, height = 1920): Promise<{version:string;scene:string;streaming:boolean;recording:boolean}> {
+    await this.verifyVendorInstalled('aitum-vertical-canvas');
+    const scene = await this.getCurrentScene();
+    const switched = await this.callVendor('aitum-vertical-canvas','switch_scene',{scene});
+    if (switched.success !== true) throw new Error('Aitum Vertical não aceitou a troca de cena.');
+    const current = await this.callVendor('aitum-vertical-canvas','current_scene',{width,height});
+    if (current.success !== true || current.scene !== scene) throw new Error('Aitum Vertical não confirmou a cena sincronizada. Esperada: '+scene+'; atual: '+String(current.scene||'desconhecida'));
+    const status = await this.callVendor('aitum-vertical-canvas','status',{width,height});
+    if (status.success !== true) throw new Error('Aitum Vertical não confirmou o canvas '+width+'x'+height+'.');
+    const version = await this.callVendor('aitum-vertical-canvas','version');
+    if (version.success !== true || typeof version.version !== 'string') throw new Error('Versão do Aitum Vertical não foi confirmada.');
+    return {version:version.version,scene,streaming:Boolean(status.streaming),recording:Boolean(status.recording)};
+  }
+
   public async verifyAitumVerticalCanvas(width = 1080, height = 1920): Promise<{ version: string; width: number; height: number; streaming: boolean; recording: boolean }> {
     const vendorName = 'aitum-vertical-canvas';
     await this.verifyVendorInstalled(vendorName);
