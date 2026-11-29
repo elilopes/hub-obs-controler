@@ -1101,7 +1101,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   const handleDisconnectYouTube = async () => {
-    try { await disconnectOAuth('google');setIsYouTubeConnected(false);setYoutubeAccount(prev=>({...prev,streamKey:''}));setYoutubeSuccessMsg('Conta Google desconectada e token revogado quando suportado pelo provedor.'); }
+    try { await disconnectOAuth('google');setIsYouTubeConnected(false);setIsMeetConnected(false);setYoutubeAccount(prev=>({...prev,streamKey:''}));setYoutubeSuccessMsg('Conta Google desconectada e token revogado quando suportado pelo provedor.'); }
     catch(error){setYoutubeSuccessMsg('Falha ao desconectar Google: '+(error instanceof Error?error.message:String(error)));}
   };
 
@@ -1138,18 +1138,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setInstagramSuccessMsg(null), 3000);
   };
 
-  const handleApplyInstagramToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(instagramAccount.streamKey, `Instagram Live (@${instagramAccount.username})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Instagram Live (RTMPS)', instagramAccount.serverUrl, instagramAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(instagramAccount.streamKey);
-    }
-    setInstagramSuccessMsg('Credenciais RTMPS do Instagram injetadas com sucesso no OBS!');
-    setTimeout(() => setInstagramSuccessMsg(null), 4000);
-  };
+  const handleApplyInstagramToOBS = () => { setInstagramSuccessMsg('Operação bloqueada: Instagram não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // Twitch OAuth2 Handlers (Twitch Helix API)
   const handleConnectTwitchOAuth2 = async () => {
@@ -1181,18 +1170,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setFacebookSuccessMsg(null), 3000);
   };
 
-  const handleApplyFacebookToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(facebookAccount.streamKey, `Facebook Live (${facebookAccount.pageName})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Facebook Live', facebookAccount.serverUrl, facebookAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(facebookAccount.streamKey);
-    }
-    setFacebookSuccessMsg('Credenciais RTMPS do Facebook Live injetadas no OBS!');
-    setTimeout(() => setFacebookSuccessMsg(null), 4000);
-  };
+  const handleApplyFacebookToOBS = () => { setFacebookSuccessMsg('Operação bloqueada: Facebook não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // TikTok Live OAuth2 Handlers (TikTok Developer Live API)
   const handleConnectTikTokOAuth2 = () => { setIsTikTokConnected(false); setTikTokSuccessMsg('OAuth real do TikTok ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
@@ -1206,18 +1184,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setTikTokSuccessMsg(null), 3000);
   };
 
-  const handleApplyTikTokToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(tiktokAccount.streamKey, `TikTok Live (${tiktokAccount.username})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('TikTok Live', tiktokAccount.serverUrl, tiktokAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(tiktokAccount.streamKey);
-    }
-    setTikTokSuccessMsg('Credenciais do TikTok Live aplicadas com sucesso no OBS Studio!');
-    setTimeout(() => setTikTokSuccessMsg(null), 4000);
-  };
+  const handleApplyTikTokToOBS = () => { setTikTokSuccessMsg('Operação bloqueada: TikTok não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // Restream / StreamYard (Multi-Stream Nuvem Gratuita) Handlers
   const handleConnectRestreamOAuth2 = () => { setIsRestreamConnected(false); setRestreamSuccessMsg('OAuth real do Restream ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
@@ -1268,18 +1235,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setVimeoSuccessMsg(null), 3000);
   };
 
-  const handleApplyVimeoToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(vimeoAccount.streamKey, `Vimeo Live (${vimeoAccount.eventName})`);
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Vimeo Live', vimeoAccount.serverUrl, vimeoAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(vimeoAccount.streamKey);
-    }
-    setVimeoSuccessMsg('Credenciais do Vimeo Live injetadas com sucesso no OBS!');
-    setTimeout(() => setVimeoSuccessMsg(null), 4000);
-  };
+  const handleApplyVimeoToOBS = () => { setVimeoSuccessMsg('Operação bloqueada: Vimeo não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // Zoom Handlers (Zoom REST API v2 & Custom Live Streaming)
   const handleConnectZoomOAuth2 = () => { setIsZoomConnected(false); setZoomSuccessMsg('OAuth real do Zoom ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
@@ -1293,18 +1249,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setZoomSuccessMsg(null), 3000);
   };
 
-  const handleApplyZoomToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(zoomAccount.streamKey, 'Zoom Video Webinar');
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Zoom Webinar', zoomAccount.serverUrl, zoomAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(zoomAccount.streamKey);
-    }
-    setZoomSuccessMsg('Parâmetros RTMP do Zoom aplicados no OBS Studio!');
-    setTimeout(() => setZoomSuccessMsg(null), 4000);
-  };
+  const handleApplyZoomToOBS = () => { setZoomSuccessMsg('Operação bloqueada: Zoom não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   // Google Meet Handlers (Google Workspace Live Streaming)
   const handleConnectMeetOAuth2 = async () => {
@@ -1315,22 +1260,11 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   const handleDisconnectMeet = async () => {
-    try { await disconnectOAuth('google');setIsMeetConnected(false);setMeetAccount(prev=>({...prev,streamKey:''}));setMeetSuccessMsg('Conta Google desconectada.'); }
+    try { await disconnectOAuth('google');setIsMeetConnected(false);setIsYouTubeConnected(false);setMeetAccount(prev=>({...prev,streamKey:''}));setMeetSuccessMsg('Conta Google desconectada.'); }
     catch(error){setMeetSuccessMsg('Falha ao desconectar Google: '+(error instanceof Error?error.message:String(error)));}
   };
 
-  const handleApplyMeetToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(meetAccount.streamKey, 'Google Meet Live Broadcast');
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Google Meet', meetAccount.serverUrl, meetAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(meetAccount.streamKey);
-    }
-    setMeetSuccessMsg('Credenciais de transmissão do Google Meet gravadas no OBS!');
-    setTimeout(() => setMeetSuccessMsg(null), 4000);
-  };
+  const handleApplyMeetToOBS = () => { if(!isMeetConnected||!meetAccount.streamKey){setMeetSuccessMsg('Operação bloqueada: OAuth da conta não fornece uma stream key. Nenhuma configuração foi alterada.');return;} };
 
   // Microsoft Teams Handlers (Microsoft Graph API & RTMP-In)
   const handleConnectTeamsOAuth2 = () => { setIsTeamsConnected(false); setTeamsSuccessMsg('OAuth real do Microsoft Teams ainda não foi configurado no servidor. Nenhuma conta foi autenticada.'); };
@@ -1344,18 +1278,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
     setTimeout(() => setTeamsSuccessMsg(null), 3000);
   };
 
-  const handleApplyTeamsToOBS = () => {
-    if (onKeySelected) {
-      onKeySelected(teamsAccount.streamKey, 'Microsoft Teams Live');
-    }
-    if (onApplyCustomProfileToOBS) {
-      onApplyCustomProfileToOBS('Microsoft Teams', teamsAccount.serverUrl, teamsAccount.streamKey);
-    } else {
-      onApplyYouTubeKeyToOBS(teamsAccount.streamKey);
-    }
-    setTeamsSuccessMsg('Credenciais RTMP-In do Teams injetadas com sucesso no OBS!');
-    setTimeout(() => setTeamsSuccessMsg(null), 4000);
-  };
+  const handleApplyTeamsToOBS = () => { setTeamsSuccessMsg('Operação bloqueada: Microsoft Teams não possui OAuth/API real configurada. Nenhuma chave foi aplicada ao OBS.'); };
 
   const handleAuthWPStream = (e: React.FormEvent) => {
     e.preventDefault();
