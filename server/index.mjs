@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DIST = join(ROOT, 'dist');
-const PORT = Number(process.env.PORT || 3000);
+const PORT = Number(process.env.PORT || process.argv[2] || 3000);
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const sessions = new Map();
 const pendingStates = new Map();
