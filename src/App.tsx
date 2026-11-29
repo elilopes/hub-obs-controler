@@ -92,6 +92,7 @@ import { studioAdapterRegistry } from './services/communication/adapterRegistry'
 import { smartDuckingController } from './services/audio/smartDuckingController';
 import { eventAutomationService } from './services/automation/eventAutomationService';
 import { sendPTZCommand } from './services/ptz/ptzClient';
+import OAuthConnectionCenter from './components/OAuthConnectionCenter';
 
 export default function App() {
   const [lang, setLang] = useState<"pt" | "en">("pt");
@@ -1065,7 +1066,8 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'logins' && (
+          {activeTab === 'logins' && (<>
+            <OAuthConnectionCenter />
             <LoginsTab
               isVirtualCamActive={isVirtualCamActive}
               onToggleVirtualCam={handleToggleVirtualCam}
@@ -1104,7 +1106,7 @@ export default function App() {
                 handleApplyCustomProfile(platform, server, key);
               }}
             />
-          )}
+          </>)}
 
           {activeTab === 'manual' && <ManualTab />}
         </div>
