@@ -164,13 +164,49 @@ export class OBSWebSocketService {
     return response.responseData;
   }
 
+  public async waitForAitumVerticalStatus(expectedStreaming: boolean, width = 1080, height = 1920, timeoutMs = 7000): Promise<{streaming:boolean;recording:boolean}> {
+    const deadline=Date.now()+timeoutMs;let lastError='';
+    while(Date.now()<deadline) {
+      try {
+        const status=await this.callVendor('aitum-vertical-canvas','status',{width,height});
+        if(status.success===true&&Boolean(status.streaming)===expectedStreaming) return {streaming:Boolean(status.streaming),recording:Boolean(status.recording)};
+        lastError='Estado atual streaming='+String(status.streaming);
+      } catch(error) { lastError=error instanceof Error?error.message:String(error); }
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    throw new Error('Aitum Vertical não confirmou '+(expectedStreaming?'início':'parada')+' em '+timeoutMs+'ms. '+lastError);
+  }
+
+  public async waitForMultiRtmpTargets(expectedNames: string[], expectedStreaming: boolean, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean}>> {
+    if(!expectedNames.length) throw new Error('Nenhum destino foi informado para validação.');
+    const deadline=Date.now()+timeoutMs;let lastError='';
+    while(Date.now()<deadline) {
+      try {
+        const outputs=await this.getMultiRtmpOutputStatuses();
+        const byName=new Map(outputs.map(o=>[o.name.trim().toLowerCase(),o]));
+        const allConfirmed=expectedNames.every(name=>byName.get(name.trim().toLowerCase())?.streaming===expectedStreaming);
+        if(allConfirmed) return outputs;
+        const missing=expectedNames.filter(name=>byName.get(name.trim().toLowerCase())?.streaming!==expectedStreaming);
+        lastError='Destinos sem estado esperado: '+missing.join(', ');
+      } catch(error) { lastError=error instanceof Error?error.message:String(error); }
+      await new Promise(resolve=>setTimeout(resolve,350));
+    }
+    throw new Error('Multi-RTMP não confirmou o estado de todos os destinos em '+timeoutMs+'ms. '+lastError);
+  }
+
   public async syncAitumVerticalScene(width = 1080, height = 1920): Promise<{version:string;scene:string;streaming:boolean;recording:boolean}> {
     await this.verifyVendorInstalled('aitum-vertical-canvas');
     const scene = await this.getCurrentScene();
     const switched = await this.callVendor('aitum-vertical-canvas','switch_scene',{scene});
     if (switched.success !== true) throw new Error('Aitum Vertical não aceitou a troca de cena.');
-    const current = await this.callVendor('aitum-vertical-canvas','current_scene',{width,height});
-    if (current.success !== true || current.scene !== scene) throw new Error('Aitum Vertical não confirmou a cena sincronizada. Esperada: '+scene+'; atual: '+String(current.scene||'desconhecida'));
+    let current:any=null;
+    const sceneDeadline=Date.now()+7000;
+    while(Date.now()<sceneDeadline) {
+      current=await this.callVendor('aitum-vertical-canvas','current_scene',{width,height});
+      if(current.success===true&&current.scene===scene) break;
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    if (current?.success !== true || current.scene !== scene) throw new Error('Aitum Vertical não confirmou a cena sincronizada. Esperada: '+scene+'; atual: '+String(current?.scene||'desconhecida'));
     const status = await this.callVendor('aitum-vertical-canvas','status',{width,height});
     if (status.success !== true) throw new Error('Aitum Vertical não confirmou o canvas '+width+'x'+height+'.');
     const version = await this.callVendor('aitum-vertical-canvas','version');
