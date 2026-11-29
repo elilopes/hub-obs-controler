@@ -749,6 +749,11 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-100 flex flex-col font-sans">
       
+      {obsConfig.mode === 'simulation' && (
+        <div className="bg-amber-100 border-b border-amber-300 px-4 py-2 text-center text-xs font-black tracking-widest text-amber-900">
+          SIMULAÇÃO — nenhum comando será enviado ao OBS ou a serviços externos
+        </div>
+      )}
       {/* Top Header */}
       <Header
         obsConfig={obsConfig}
