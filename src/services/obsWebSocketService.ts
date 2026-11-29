@@ -396,7 +396,7 @@ export class OBSWebSocketService {
     if(exists){
       const current=await client.call('GetInputSettings',{inputName:sourceName});
       if(current.inputKind!=='browser_source')throw new Error('Já existe uma fonte com esse nome, mas ela não é Browser Source.');
-      await client.call('SetInputSettings',{inputName:sourceName,inputSettings:{url,width,height,shutdown:true},overlay:true});
+      if(current.inputSettings?.url!==url||current.inputSettings?.width!==width||current.inputSettings?.height!==height)await client.call('SetInputSettings',{inputName:sourceName,inputSettings:{url,width,height,shutdown:true},overlay:true});
       const sceneItems=await client.call('GetSceneItemList',{sceneName});
       if(!sceneItems.sceneItems.some((item:any)=>item.sourceName===sourceName))await client.call('CreateSceneItem',{sceneName,sourceName,sceneItemEnabled:true});
     }else{
