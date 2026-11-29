@@ -210,7 +210,7 @@ export default function App() {
 
   // Aitum Vertical state
   const [aitumStreaming, setAitumStreaming] = useState(false);
-  const [obsPluginStatus, setObsPluginStatus] = useState<{multiRtmp:'unknown'|'installed'|'missing';aitum:'unknown'|'installed'|'missing'}>({multiRtmp:'unknown',aitum:'unknown'});
+  const [obsPluginStatus, setObsPluginStatus] = useState<{multiRtmp:'unknown'|'installed'|'missing'|'unavailable';aitum:'unknown'|'installed'|'missing'|'unavailable'}>({multiRtmp:'unknown',aitum:'unknown'});
 
   // Automation Rules
   const [rules, setRules] = useState<AutomationRule[]>([
@@ -258,23 +258,25 @@ export default function App() {
       setStatusMessage({ text: `Conectando ao OBS em ${profile.host}:${profile.port}...`, color: '#eab308' });
       try {
         const res = await obsService.connect(profile.host, profile.port, profile.password);
-        const pluginChecks = await Promise.allSettled([
-          obsService.verifyMultiRtmpPlugin(),
-          obsService.verifyAitumVerticalCanvas(1080,1920),
+        const [multiRtmpDiscovery,aitumDiscovery]=await Promise.all([
+          obsService.discoverVendorPlugin('sorayuki.multi_rtmp'),
+          obsService.discoverVendorPlugin('aitum-vertical-canvas'),
         ]);
-        setObsPluginStatus({
-          multiRtmp: pluginChecks[0].status === 'fulfilled' ? 'installed' : 'missing',
-          aitum: pluginChecks[1].status === 'fulfilled' ? 'installed' : 'missing',
-        });
-        if(pluginChecks[1].status==='fulfilled')setAitumStreaming(pluginChecks[1].value.streaming);
+        setObsPluginStatus({multiRtmp:multiRtmpDiscovery.status,aitum:aitumDiscovery.status});
+        if(multiRtmpDiscovery.status==='unavailable')setStatusMessage({text:'OBS conectado; descoberta Multi-RTMP inconclusiva: '+multiRtmpDiscovery.detail,color:'#d97706'});
+        if(aitumDiscovery.status==='unavailable')setStatusMessage({text:'OBS conectado; descoberta Aitum inconclusiva: '+aitumDiscovery.detail,color:'#d97706'});
+        if(aitumDiscovery.status==='installed'){
+          const aitumState=await obsService.verifyAitumVerticalCanvas(1080,1920);
+          setAitumStreaming(aitumState.streaming);
+        }
         try { const scene=await obsService.getCurrentScene();setSceneSources(await obsService.getSceneItems(scene)); } catch(sourceError){console.warn('Fontes OBS ainda não disponíveis:',sourceError);}
-        if(pluginChecks[0].status==='fulfilled'){
+        if(multiRtmpDiscovery.status==='installed'){
           try {
             const outputs=await obsService.getMultiRtmpOutputStatuses();
             setDestinations(outputs.map(item=>({id:item.id,name:item.name,server:item.server||'',key:'',enabled:item.enabled,status:item.streaming?'streaming':'idle'})));
           } catch(pluginError) {
-            setObsPluginStatus(prev=>({...prev,multiRtmp:'missing'}));
-            console.warn('OBS conectado; inventário Multi-RTMP indisponível:',pluginError);
+            setObsPluginStatus(prev=>({...prev,multiRtmp:'unavailable'}));
+            setStatusMessage({text:'Plugin Multi-RTMP detectado, mas o inventário não pôde ser lido: '+(pluginError instanceof Error?pluginError.message:String(pluginError)),color:'#d97706'});
           }
         }
         try { const [micDb,micMute]=await Promise.all([obsService.getInputVolume('Mic/Aux'),obsService.getInputMute('Mic/Aux')]);setVolume(micMute?0:Math.max(0,Math.min(100,((micDb+60)/60)*100))); } catch(error){console.warn('Mixer inicial não disponível:',error);}
@@ -792,7 +794,7 @@ export default function App() {
       
       {obsConfig.mode === 'simulation' && (
         <div className="bg-amber-100 border-b border-amber-300 px-4 py-2 text-center text-xs font-black tracking-widest text-amber-900">
-          SIMULAÇÃO — comandos reais do OBS e de programas externos estão bloqueados
+          Simulação — comandos reais do OBS e de programas externos estão bloqueados
         </div>
       )}
       {/* Top Header */}
