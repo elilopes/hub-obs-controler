@@ -241,8 +241,8 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
             {
               id: 'meld' as BroadcastSoftwareId,
               name: 'Meld Studio',
-              port: 'Porta 8989',
-              protocol: 'IPC / Tracks',
+              port: 'Porta 13376',
+              protocol: 'Qt WebChannel',
               icon: <Sliders className="w-4 h-4 text-rose-400" />,
               activeColor: 'from-rose-600 to-pink-700 text-white border-rose-400 shadow-md shadow-rose-900/40',
             },
