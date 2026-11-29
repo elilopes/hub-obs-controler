@@ -284,12 +284,12 @@ async function handleOAuth(req,res,url) {
     try {
       const config=providerConfig(provider);
       encryptionKey();
-      const sid=sessionId(req,res);
-      const state=randomBytes(32).toString('hex');
-      const verifier=randomBytes(48).toString('base64url');
       const purpose=url.searchParams.get('purpose') || 'default';
       if(!validPurpose(provider,purpose)) throw new Error('Finalidade OAuth inválida para o provedor solicitado.');
       if(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin') throw new Error('Iniciação OAuth de origem cruzada bloqueada.');
+      const sid=sessionId(req,res);
+      const state=randomBytes(32).toString('hex');
+      const verifier=randomBytes(48).toString('base64url');
       const redirectUri=callbackUrl(provider);
       pendingStates.set(state,{provider,sid,verifier,purpose,redirectUri,createdAt:Date.now()});
       const auth=new URL(config.authorize);
@@ -376,7 +376,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(url.pathname.startsWith('/api/ptz/')) { try { if(await handlePTZ(req,res,url)) return; } catch(error) { json(res,500,{confirmed:false,error:error.message});return; } }
   if(url.pathname.startsWith('/api/oauth/')) {
-    try { if(await handleOAuth(req,res,url)) return; } catch(error) { json(res,500,{error:error.message});return; }
+    try { if(await handleOAuth(req,res,url)) return; } catch(error) { if(res.headersSent){if(!res.writableEnded)res.end();return;} json(res,500,{error:error.message});return; }
   }
   if(url.pathname.startsWith('/api/')) return json(res,404,{error:'API endpoint não encontrado.'});
   try {
