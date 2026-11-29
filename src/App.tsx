@@ -642,8 +642,8 @@ export default function App() {
   };
 
   const handleTriggerRule = async (rule: AutomationRule) => {
-    await handleSelectScene(rule.targetScene);
-    setStatusMessage({ text: `⚡ Regra disparada -> Cena ${rule.targetScene}`, color: '#2563eb' });
+    const confirmed = await handleSelectScene(rule.targetScene);
+    if (confirmed) setStatusMessage({ text: 'Regra executada e cena '+rule.targetScene+' confirmada pelo OBS.', color: '#16a34a' });
   };
 
   const handleExportSwitcher = () => {
@@ -667,7 +667,7 @@ export default function App() {
       if (type === 'record') throw new Error('Este formulário ainda não envia as configurações de encoder/gravação para o OBS.');
       await obsService.setVideoSettings(Math.round(liveConfig.fps * 100),100,liveConfig.width,liveConfig.height,liveConfig.width,liveConfig.height);
       const actual = await obsService.getVideoSettings();
-      if(actual.outputWidth!==liveConfig.width||actual.outputHeight!==liveConfig.height||actual.fpsNumerator!==Math.round(liveConfig.fps*100)||actual.fpsDenominator!==100) throw new Error('OBS não confirmou os parâmetros de vídeo solicitados.');
+      if(actual.outputWidth!==liveConfig.width||actual.outputHeight!==liveConfig.height||Math.abs(actual.fpsNumerator/actual.fpsDenominator-liveConfig.fps)>0.01) throw new Error('OBS não confirmou os parâmetros de vídeo solicitados.');
       setStatusMessage({ text: 'OBS confirmou resolução '+actual.outputWidth+'x'+actual.outputHeight+' e '+(actual.fpsNumerator/actual.fpsDenominator)+' FPS. Bitrate e encoder não foram alterados.', color: '#16a34a' });
       return true;
     } catch (err) { setStatusMessage({ text: `Falha ao aplicar qualidade: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
@@ -881,17 +881,15 @@ export default function App() {
             <MediaAudioTab
               volume={volume}
               onVolumeChange={async (val) => {
-                setVolume(val);
-                if (obsConfig.mode === 'direct') {
+                try {
+                  if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado. Controle de áudio real indisponível.');
                   const dbVal = val === 0 ? -100 : (val / 100) * 60 - 60;
                   await obsService.setVolume('Mic/Aux', dbVal);
                   await obsService.setInputMute('Mic/Aux', val === 0);
-                }
-                if (val === 0) {
-                  setStatusMessage({ text: '🔒 Microfone silenciado / em espera (Hot Mic Safe)', color: '#dc2626' });
-                } else {
-                  setStatusMessage({ text: `🎤 Microfone ativo em ${val}% (${((val / 100) * 60 - 60).toFixed(1)} dB)`, color: '#16a34a' });
-                }
+                  setVolume(val);
+                  if (val === 0) setStatusMessage({ text: 'OBS confirmou microfone silenciado.', color: '#16a34a' });
+                  else setStatusMessage({ text: 'OBS confirmou volume '+val+'% ('+dbVal.toFixed(1)+' dB).', color: '#16a34a' });
+                } catch(err) { setStatusMessage({text:'Falha no controle de áudio: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
               }}
               filtersEnabled={filtersEnabled}
               onToggleFilters={() => {
