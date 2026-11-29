@@ -75,7 +75,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
   const [compressorRatio, setCompressorRatio] = useState<number>(4);
   const [compressorAttack, setCompressorAttack] = useState<number>(6);
   const [compressorRelease, setCompressorRelease] = useState<number>(60);
-  const [isAudioMonitorActive, setIsAudioMonitorActive] = useState<boolean>(true);
+  const [isAudioMonitorActive, setIsAudioMonitorActive] = useState<boolean>(false);
   const [audioNotification, setAudioNotification] = useState<string | null>(null);
 
   const showAudioNotification = (msg: string) => {
@@ -463,7 +463,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
             <div>
               <h3 className="font-bold text-slate-900 text-sm">Audio Monitor (Monitoramento & Roteamento Broadcast)</h3>
               <span className="text-[11px] text-slate-500">
-                Envia faixas de áudio específicas para saídas de hardware ou plataformas como Zoom e Teams, com compressor e equalizador dedicados.
+                Roteamento de hardware e EQ externo não estão conectados por este adaptador. O compressor OBS abaixo é aplicado e verificado de verdade.
               </span>
             </div>
           </div>
@@ -472,6 +472,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
             <label className="relative inline-flex items-center cursor-pointer">
               <input
                 type="checkbox"
+                disabled
                 checked={isAudioMonitorActive}
                 onChange={(e) => {
                   setIsAudioMonitorActive(e.target.checked);
@@ -482,7 +483,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
               <div className="w-11 h-6 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
             </label>
             <span className="text-xs font-bold text-slate-700">
-              {isAudioMonitorActive ? 'Monitor ON' : 'Monitor OFF'}
+              Roteamento externo indisponível
             </span>
           </div>
         </div>
@@ -498,6 +499,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
             <div>
               <label className="text-[11px] font-semibold text-slate-600 block mb-1">Dispositivo de Envio</label>
               <select
+                disabled
                 value={monitorDevice}
                 onChange={(e) => {
                   setMonitorDevice(e.target.value as any);
@@ -523,6 +525,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
                   <button
                     key={track.num}
                     type="button"
+                    disabled
                     onClick={() => {
                       setMonitorTrack(track.num);
                       showAudioNotification(`Faixa ${track.num} roteada para saída`);
@@ -554,6 +557,7 @@ export const MediaAudioTab: React.FC<MediaAudioTabProps> = ({
                   <span className="font-mono font-bold text-emerald-700">{eqLow > 0 ? `+${eqLow}` : eqLow} dB</span>
                 </div>
                 <input
+                  disabled
                   type="range"
                   min="-12"
                   max="12"
