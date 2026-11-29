@@ -109,7 +109,7 @@ export class MultiSoftwareService {
   }
   public disconnectSoftware(id:BroadcastSoftwareId){const ws=this.sockets.get(id);if(ws){ws.onclose=null;ws.close();this.sockets.delete(id);}const client=this.prismClients.get(id);if(client){void client.disconnect();this.prismClients.delete(id);}if(id==='meld'){this.meldApi=null;this.meldChannel=null;}this.update(id,{connected:false,connecting:false,isSimulated:false,lastPingMs:undefined});}
   private log(id:BroadcastSoftwareId,action:string,details:string){this.notify('actionExecuted',{software:id,action,details,timestamp:new Date().toLocaleTimeString()});}
-  public async getVMixState(): Promise<{inputs:VMixInputItem[];preview:number;program:number;isStreaming:boolean;isRecording:boolean}> {
+  public async getVMixState(): Promise<{inputs:VMixInputItem[];preview:number;program:number;isStreaming:boolean;isRecording:boolean;overlays:Record<number,boolean>}> {
     this.assertConnected('vmix');
     const response=await this.httpRequest('vmix','/api/');
     const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
@@ -123,7 +123,8 @@ export class MultiSoftwareService {
       const kind:VMixInputItem['type']=type.includes('camera')?'camera':type.includes('audio')?'audio':type.includes('title')||type.includes('xaml')?'title':type.includes('desktop')?'desktop':'media';
       return {number,name:title,type:kind,isAudioMuted:(node.getAttribute('muted')||'').toLowerCase()==='true',isActiveProgram:number===program,isActivePreview:number===preview};
     });
-    return {inputs,preview,program,isStreaming:(xml.querySelector('streaming')?.textContent||'').toLowerCase()==='true',isRecording:(xml.querySelector('recording')?.textContent||'').toLowerCase()==='true'};
+    const overlays:Record<number,boolean>={};Array.from(xml.querySelectorAll('overlays > overlay')).forEach((node:any)=>{const n=Number(node.getAttribute('number'));if(Number.isFinite(n)&&n>0)overlays[n]=String(node.getAttribute('input')||node.textContent||'0')!=='0';});
+    return {inputs,preview,program,isStreaming:(xml.querySelector('streaming')?.textContent||'').toLowerCase()==='true',isRecording:(xml.querySelector('recording')?.textContent||'').toLowerCase()==='true',overlays};
   }
   public async getStreamlabsScenes(): Promise<StreamlabsScene[]> {
     const response=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getScenes',params:{resource:'ScenesService'},id:'sl-scenes-'+Date.now()});
