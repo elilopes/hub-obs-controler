@@ -146,8 +146,8 @@ export default function App() {
 
   // Status Message Feedback
   const [statusMessage, setStatusMessage] = useState<{ text: string; color: string }>({
-    text: 'Pronto para transmitir com OBS WebSocket v5',
-    color: '#16a34a',
+    text: 'OBS desconectado — conecte ao serviço para habilitar comandos reais.',
+    color: '#d97706',
   });
 
   // OBS Connection State
@@ -157,10 +157,10 @@ export default function App() {
     host: activeProfile.host,
     port: activeProfile.port,
     password: activeProfile.password,
-    connected: activeProfile.mode === 'simulation',
+    connected: false,
     connecting: false,
-    version: '30.1.2',
-    webSocketVersion: '5.4.1',
+    version: undefined,
+    webSocketVersion: undefined,
   });
 
   // Telemetry & Broadcast Stats
@@ -285,15 +285,10 @@ export default function App() {
         setStatusMessage({ text: `❌ Falha ao conectar no OBS: ${errorMsg}`, color: '#dc2626' });
       }
     } else {
-      // Simulation / Hub mode
+      // Demo profile does not represent a real OBS connection and cannot execute commands.
       await obsService.disconnect();
-      setObsConfig((prev) => ({
-        ...prev,
-        connected: true,
-        connecting: false,
-        error: undefined,
-      }));
-      setStatusMessage({ text: `Modo Simulação Central Hub Ativo (${profile.name})`, color: '#2563eb' });
+      setObsConfig((prev) => ({ ...prev, connected: false, connecting: false, error: 'Perfil de demonstração: sem conexão com OBS.' }));
+      setStatusMessage({ text: `Perfil de demonstração selecionado (${profile.name}); comandos reais permanecem desabilitados.`, color: '#d97706' });
     }
   }, []);
 
