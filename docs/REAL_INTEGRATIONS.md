@@ -66,7 +66,7 @@ The VDO.Ninja tab can create or update a real OBS `browser_source` in the curren
 
 ## PTZ camera control (VISCA over IP)
 
-The Node server provides a private-LAN VISCA-over-IP adapter. Configure `PTZ_HOST` with the camera's private IPv4 address and `PTZ_PORT` (default `52381`). The adapter sends VISCA-over-IP packets for pan/tilt, zoom, stop and home, then requires a camera VISCA ACK before the UI reports success. Requests require same-origin browser context and a Hub session. It intentionally rejects public IP targets. This adapter is for cameras exposing VISCA over IP; ONVIF-only cameras require a separate ONVIF adapter and are not falsely shown as supported.
+The Node server provides a private-LAN VISCA-over-IP adapter. Run the Node Hub server on the same computer/LAN as the camera (a cloud-hosted Render instance cannot route to a private home-LAN address). Configure `PTZ_HOST` with the camera's private IPv4 address, `PTZ_PORT` (default `52381`), and `PTZ_ALLOWED_EMAILS` with a comma-separated allowlist of authorized OAuth account emails. The adapter sends VISCA-over-IP packets for pan/tilt, zoom, stop and home, then requires a camera VISCA ACK before the UI reports success. Requests require same-origin browser context, an active Hub OAuth session, and an email matching the server-side allowlist. It intentionally rejects public IP targets. This adapter is for cameras exposing VISCA over IP; ONVIF-only cameras require a separate ONVIF adapter and are not falsely shown as supported.
 
 ## Event automations
 
