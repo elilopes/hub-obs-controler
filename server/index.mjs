@@ -101,6 +101,7 @@ async function loadSessions() {
 function json(res, status, data) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(data));
+  return true;
 }
 function cookieValue(req, name) {
   const raw = req.headers.cookie || '';
