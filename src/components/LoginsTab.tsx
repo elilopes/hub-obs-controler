@@ -622,7 +622,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Instagram OAuth2 State
   const [isInstagramConnected, setIsInstagramConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_ig_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -660,7 +660,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Facebook Live OAuth2 State (Meta Graph API)
   const [isFacebookConnected, setIsFacebookConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_fb_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -678,7 +678,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // TikTok Live OAuth2 State (TikTok Developer Live API)
   const [isTikTokConnected, setIsTikTokConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_tiktok_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -715,7 +715,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Discord OAuth2 & Live Webhook Alert State
   const [isDiscordConnected, setIsDiscordConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_discord_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -734,7 +734,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Vimeo Live OAuth2 State
   const [isVimeoConnected, setIsVimeoConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_vimeo_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -753,7 +753,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [zoomSubMode, setZoomSubMode] = useState<'cam' | 'oauth'>('cam');
   const [isZoomConnected, setIsZoomConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_zoom_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
@@ -791,7 +791,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   const [teamsSubMode, setTeamsSubMode] = useState<'cam' | 'oauth'>('cam');
   const [isTeamsConnected, setIsTeamsConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_teams_auth') === 'true';
+      return false;
     } catch {
       return false;
     }
