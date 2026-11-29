@@ -492,29 +492,20 @@ export default function App() {
     });
   };
 
-  const handleUpdateTicker = async (
-    text: string, 
-    _isBlinking: boolean, 
-    _color: string, 
-    _speed: string, 
-    badge?: string
-  ) => {
-    if (obsConfig.mode === 'direct') {
-      const fullText = badge ? `${badge} ${text}` : text;
-      await obsService.setTextSource('Letreiro_Aviso', fullText);
-    }
-    if (!text) {
-      setStatusMessage({ text: 'Letreiro ocultado / limpo na live', color: '#64748b' });
-    } else {
-      setStatusMessage({ text: `📢 Letreiro atualizado no OBS (${badge || 'Ao Vivo'})`, color: '#16a34a' });
-    }
+  const handleUpdateTicker = async (text: string, badge?: string) => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      await obsService.setTextSource('Letreiro_Aviso', badge ? `${badge} ${text}` : text);
+      setStatusMessage({ text: text ? 'Fonte de texto atualizada pelo OBS.' : 'Fonte de texto limpa pelo OBS.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Falha ao atualizar letreiro: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleApplyCustomProfile = async (platform: string, server: string, key: string) => {
-    if (obsConfig.mode === 'direct') {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
       await obsService.setStreamServiceSettings('rtmp_custom', server, key);
-    }
-    setStatusMessage({ text: `✅ Perfil (${platform.toUpperCase()}) injetado no OBS Studio!`, color: '#16a34a' });
+      setStatusMessage({ text: `Perfil ${platform.toUpperCase()} aplicado e confirmado pelo OBS.`, color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Falha ao aplicar perfil: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleAddDestination = (dest: Omit<RTMPDestination, 'id'>) => {
@@ -538,61 +529,27 @@ export default function App() {
     );
   };
 
-  const handleStartAllRTMP = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('obs-multi-rtmp', 'StartAll');
-    }
-    setDestinations((prev) => prev.map((d) => ({ ...d, status: 'streaming' })));
-    setStatusMessage({ text: '🚀 Multi-RTMP: Transmissões secundárias iniciadas!', color: '#16a34a' });
+  const runVendorAction = async (vendor: string, request: string, successText: string) => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      await obsService.callVendor(vendor, request);
+      setStatusMessage({ text: successText, color: '#16a34a' }); return true;
+    } catch (err) { setStatusMessage({ text: `Falha ${vendor}: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
   };
-
-  const handleStopAllRTMP = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('obs-multi-rtmp', 'StopAll');
-    }
-    setDestinations((prev) => prev.map((d) => ({ ...d, status: 'idle' })));
-    setStatusMessage({ text: '🛑 Multi-RTMP: Destinos secundários encerrados.', color: '#dc2626' });
-  };
-
-  const handleSyncAitum = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('aitum-vertical', 'SyncCanvas');
-    }
-    setStatusMessage({ text: '🔄 Canvas Vertical Aitum 9:16 sincronizado com sucesso!', color: '#16a34a' });
-  };
-
-  const handleStartAitum = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('aitum-vertical', 'StartStreaming');
-    }
-    setAitumStreaming(true);
-    setStatusMessage({ text: '📱 Live Vertical Aitum (TikTok/Instagram) INICIADA!', color: '#16a34a' });
-  };
-
-  const handleStopAitum = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('aitum-vertical', 'StopStreaming');
-    }
-    setAitumStreaming(false);
-    setStatusMessage({ text: '📱 Live Vertical Aitum PARADA.', color: '#dc2626' });
-  };
+  const handleStartAllRTMP = async () => { if (await runVendorAction('obs-multi-rtmp','StartAll','Plugin obs-multi-rtmp confirmou StartAll.')) setDestinations(prev=>prev.map(d=>({...d,status:'streaming'}))); };
+  const handleStopAllRTMP = async () => { if (await runVendorAction('obs-multi-rtmp','StopAll','Plugin obs-multi-rtmp confirmou StopAll.')) setDestinations(prev=>prev.map(d=>({...d,status:'idle'}))); };
+  const handleSyncAitum = async () => { await runVendorAction('aitum-vertical','SyncCanvas','Aitum confirmou SyncCanvas.'); };
+  const handleStartAitum = async () => { if (await runVendorAction('aitum-vertical','StartStreaming','Aitum confirmou StartStreaming.')) setAitumStreaming(true); };
+  const handleStopAitum = async () => { if (await runVendorAction('aitum-vertical','StopStreaming','Aitum confirmou StopStreaming.')) setAitumStreaming(false); };
 
   const handleToggleVirtualCam = async () => {
-    const nextState = !isVirtualCamActive;
-    setIsVirtualCamActive(nextState);
-    if (obsConfig.mode === 'direct') {
-      if (nextState) {
-        await obsService.startVirtualCam();
-      } else {
-        await obsService.stopVirtualCam();
-      }
-    }
-    setStatusMessage({
-      text: nextState
-        ? '📹 Câmera Virtual do OBS ATIVADA! Disponível no Zoom, Google Meet e Teams como webcam USB.'
-        : '📹 Câmera Virtual do OBS DESATIVADA.',
-      color: nextState ? '#16a34a' : '#64748b',
-    });
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      const nextState = !isVirtualCamActive;
+      if (nextState) await obsService.startVirtualCam(); else await obsService.stopVirtualCam();
+      setIsVirtualCamActive(nextState);
+      setStatusMessage({ text: nextState ? 'OBS confirmou a ativação da câmera virtual.' : 'OBS confirmou a desativação da câmera virtual.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Falha na câmera virtual: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleExecuteCrossStreamCopy = (payload: CrossStreamCopyPayload) => {
