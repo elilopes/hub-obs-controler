@@ -44,10 +44,18 @@ export class SmartDuckingController {
     const config=this.config;if(!config||this.baseVolumeDb===null||this.busy)return;
     this.busy=true;
     try{
+      const previous=await obsService.getInputVolume(config.musicInput);
       const target=duck?Math.max(-100,this.baseVolumeDb+config.duckDb):this.baseVolumeDb;
-      await obsService.setVolume(config.musicInput,target);
-      const actual=await obsService.getInputVolume(config.musicInput);
-      if(Math.abs(actual-target)>0.2)throw new Error('OBS não confirmou o ganho do Smart Ducking.');
+      try{
+        await obsService.setVolume(config.musicInput,target);
+        const actual=await obsService.getInputVolume(config.musicInput);
+        if(Math.abs(actual-target)>0.2)throw new Error('OBS não confirmou o ganho do Smart Ducking.');
+      }catch(operationError){
+        await obsService.setVolume(config.musicInput,previous);
+        const restored=await obsService.getInputVolume(config.musicInput);
+        if(Math.abs(restored-previous)>0.2)throw new Error('Smart Ducking falhou e o ganho anterior não pôde ser restaurado.');
+        throw operationError;
+      }
       this.ducked=duck;this.lastChange=Date.now();
     }catch(error){console.error('Smart Ducking falhou; estado anterior preservado:',error);}
     finally{this.busy=false;}
