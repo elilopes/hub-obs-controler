@@ -3,11 +3,9 @@ import { SceneItem, StreamStats } from '../types';
 
 export class OBSWebSocketService {
   private obs: OBSWebSocket | null = null;
-  private isConnected: boolean = false;
-  private isConnecting: boolean = false;
+  private isConnected = false;
+  private isConnecting = false;
   private statsInterval: number | null = null;
-
-  // Callbacks
   public onConnectionStateChange?: (connected: boolean, error?: string) => void;
   public onSceneChange?: (sceneName: string) => void;
   public onSceneListChange?: (scenes: SceneItem[]) => void;
@@ -16,359 +14,173 @@ export class OBSWebSocketService {
   public onStatsUpdate?: (stats: Partial<StreamStats>) => void;
   public onVolumeChange?: (volumePercent: number) => void;
 
-  constructor() {
+  constructor() { this.createClient(); }
+
+  private createClient() {
     this.obs = new OBSWebSocket();
-    this.setupEventListeners();
-  }
-
-  private setupEventListeners() {
-    if (!this.obs) return;
-
     this.obs.on('ConnectionClosed', () => {
       this.isConnected = false;
       this.isConnecting = false;
       this.stopStatsPolling();
-      this.onConnectionStateChange?.(false);
+      this.onConnectionStateChange?.(false, 'Conexão com OBS encerrada.');
     });
+    this.obs.on('CurrentProgramSceneChanged', (data: { sceneName: string }) => this.onSceneChange?.(data.sceneName));
+    this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => this.onStreamStateChange?.(data.outputActive));
+    this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => this.onRecordStateChange?.(data.outputActive));
+    this.obs.on('SceneListChanged', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
+    this.obs.on('SceneCreated', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
+  }
 
-    this.obs.on('CurrentProgramSceneChanged', (data: { sceneName: string }) => {
-      this.onSceneChange?.(data.sceneName);
-    });
-
-    this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => {
-      this.onStreamStateChange?.(data.outputActive);
-    });
-
-    this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => {
-      this.onRecordStateChange?.(data.outputActive);
-    });
-
-    this.obs.on('SceneListChanged', () => {
-      this.fetchScenes();
-    });
-
-    this.obs.on('SceneCreated', () => {
-      this.fetchScenes();
-    });
+  private requireConnection(): OBSWebSocket {
+    if (!this.isConnected || !this.obs) throw new Error('OBS não está conectado. Conecte ao OBS Studio antes de executar este comando.');
+    return this.obs;
   }
 
   public async connect(host: string, port: number, password?: string): Promise<{ version: string; wsVersion: string }> {
-    if (this.isConnected && this.obs) {
-      await this.disconnect();
-    }
-
+    if (this.isConnected) await this.disconnect();
     this.isConnecting = true;
-    if (!this.obs) {
-      this.obs = new OBSWebSocket();
-      this.setupEventListeners();
-    }
-
+    if (!this.obs) this.createClient();
+    let wsUrl = host.trim();
+    if (!/^wss?:\/\//i.test(wsUrl)) wsUrl = `ws://${wsUrl}:${port}`;
+    else if (!/:\d+(?:\/|$)/.test(wsUrl.replace(/^wss?:\/\//i, ''))) wsUrl = `${wsUrl}:${port}`;
     try {
-      // Build proper URL - support ws://, wss://, or raw host
-      let wsUrl = host.trim();
-      if (!wsUrl.startsWith('ws://') && !wsUrl.startsWith('wss://')) {
-        wsUrl = `ws://${wsUrl}:${port}`;
-      } else if (!wsUrl.includes(':', wsUrl.indexOf('://') + 3)) {
-        wsUrl = `${wsUrl}:${port}`;
-      }
-
-      const response = await this.obs.connect(wsUrl, password || undefined, {
-        rpcVersion: 1,
-      });
-
+      const response = await this.obs!.connect(wsUrl, password || undefined, { rpcVersion: 1 });
       this.isConnected = true;
       this.isConnecting = false;
-      this.onConnectionStateChange?.(true);
-
-      // Fetch initial data
       await this.fetchScenes();
+      const [streamStatus, recordStatus] = await Promise.all([this.obs!.call('GetStreamStatus'), this.obs!.call('GetRecordStatus')]);
+      this.onStreamStateChange?.(streamStatus.outputActive);
+      this.onRecordStateChange?.(recordStatus.outputActive);
       this.startStatsPolling();
-
-      return {
-        version: response.obsWebSocketVersion || '5.x',
-        wsVersion: response.negotiatedRpcVersion?.toString() || '1',
-      };
-    } catch (err: unknown) {
+      this.onConnectionStateChange?.(true);
+      return { version: response.obsWebSocketVersion ?? 'unknown', wsVersion: response.negotiatedRpcVersion == null ? 'unknown' : String(response.negotiatedRpcVersion) };
+    } catch (error) {
       this.isConnected = false;
       this.isConnecting = false;
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      this.onConnectionStateChange?.(false, errorMsg);
-      throw err;
+      const message = error instanceof Error ? error.message : String(error);
+      this.onConnectionStateChange?.(false, message);
+      throw error;
     }
   }
 
   public async disconnect(): Promise<void> {
     this.stopStatsPolling();
-    if (this.obs && this.isConnected) {
-      try {
-        await this.obs.disconnect();
-      } catch {
-        // Ignore disconnect errors
-      }
-    }
+    const client = this.obs;
     this.isConnected = false;
     this.isConnecting = false;
+    if (client) {
+      try { await client.disconnect(); } finally { this.obs = null; }
+    }
     this.onConnectionStateChange?.(false);
   }
 
-  public getIsConnected(): boolean {
-    return this.isConnected;
-  }
-
-  public getIsConnecting(): boolean {
-    return this.isConnecting;
-  }
-
-  // --- OBS Commands ---
+  public getIsConnected() { return this.isConnected; }
+  public getIsConnecting() { return this.isConnecting; }
 
   public async setScene(sceneName: string): Promise<void> {
-    if (!this.isConnected || !this.obs) return;
-    await this.obs.call('SetCurrentProgramScene', { sceneName });
+    await this.requireConnection().call('SetCurrentProgramScene', { sceneName });
   }
-
-  public async startStream(): Promise<void> {
-    if (!this.isConnected || !this.obs) return;
-    await this.obs.call('StartStream');
-  }
-
-  public async stopStream(): Promise<void> {
-    if (!this.isConnected || !this.obs) return;
-    await this.obs.call('StopStream');
-  }
-
-  public async startRecord(): Promise<void> {
-    if (!this.isConnected || !this.obs) return;
-    await this.obs.call('StartRecord');
-  }
-
-  public async stopRecord(): Promise<void> {
-    if (!this.isConnected || !this.obs) return;
-    await this.obs.call('StopRecord');
-  }
-
-  public async saveReplayBuffer(): Promise<void> {
-    if (!this.isConnected || !this.obs) return;
-    try {
-      await this.obs.call('SaveReplayBuffer');
-    } catch (err) {
-      console.warn('Replay buffer not active on OBS:', err);
-    }
-  }
-
+  public async startStream(): Promise<void> { await this.requireConnection().call('StartStream'); }
+  public async stopStream(): Promise<void> { await this.requireConnection().call('StopStream'); }
+  public async startRecord(): Promise<void> { await this.requireConnection().call('StartRecord'); }
+  public async stopRecord(): Promise<void> { await this.requireConnection().call('StopRecord'); }
+  public async saveReplayBuffer(): Promise<void> { await this.requireConnection().call('SaveReplayBuffer'); }
   public async setVolume(inputName: string, volumeDb: number): Promise<void> {
-    if (!this.isConnected || !this.obs) return;
-    try {
-      await this.obs.call('SetInputVolume', {
-        inputName,
-        inputVolumeDb: volumeDb,
-      });
-    } catch (err) {
-      console.warn(`Failed to set volume for ${inputName}:`, err);
-    }
+    await this.requireConnection().call('SetInputVolume', { inputName, inputVolumeDb: volumeDb });
   }
-
   public async createSceneCollection(sceneCollectionName: string): Promise<void> {
-    if (!this.isConnected || !this.obs) return;
-    try {
-      await this.obs.call('CreateSceneCollection', { sceneCollectionName });
-    } catch {
-      await this.obs.call('SetCurrentSceneCollection', { sceneCollectionName });
-    }
+    const client = this.requireConnection();
+    await client.call('CreateSceneCollection', { sceneCollectionName });
+    await client.call('SetCurrentSceneCollection', { sceneCollectionName });
   }
-
   public async setTextSource(sourceName: string, text: string): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      await this.obs.call('SetInputSettings', {
-        inputName: sourceName,
-        inputSettings: { text },
-        overlay: true,
-      });
-      return true;
-    } catch (err) {
-      console.warn(`Failed to update text source "${sourceName}":`, err);
-      return false;
-    }
+    await this.requireConnection().call('SetInputSettings', { inputName: sourceName, inputSettings: { text }, overlay: true });
+    return true;
   }
-
   public async setStreamServiceSettings(serviceType: string, server: string, key: string): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      await this.obs.call('SetStreamServiceSettings', {
-        streamServiceType: serviceType || 'rtmp_custom',
-        streamServiceSettings: {
-          server,
-          key,
-        },
-      });
-      return true;
-    } catch (err) {
-      console.warn('Failed to update stream service settings in OBS:', err);
-      return false;
-    }
+    await this.requireConnection().call('SetStreamServiceSettings', { streamServiceType: serviceType || 'rtmp_custom', streamServiceSettings: { server, key } });
+    return true;
   }
-
-  public async startVirtualCam(): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      await this.obs.call('StartVirtualCam');
-      return true;
-    } catch (err) {
-      console.warn('Failed to start Virtual Cam on OBS:', err);
-      return false;
-    }
-  }
-
-  public async stopVirtualCam(): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      await this.obs.call('StopVirtualCam');
-      return true;
-    } catch (err) {
-      console.warn('Failed to stop Virtual Cam on OBS:', err);
-      return false;
-    }
-  }
-
+  public async startVirtualCam(): Promise<boolean> { await this.requireConnection().call('StartVirtualCam'); return true; }
+  public async stopVirtualCam(): Promise<boolean> { await this.requireConnection().call('StopVirtualCam'); return true; }
   public async toggleVirtualCam(): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      const res = await this.obs.call('ToggleVirtualCam');
-      return res.outputActive;
-    } catch (err) {
-      console.warn('Failed to toggle Virtual Cam on OBS:', err);
-      return false;
-    }
+    const result = await this.requireConnection().call('ToggleVirtualCam');
+    return result.outputActive;
   }
-
   public async getVirtualCamStatus(): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      const res = await this.obs.call('GetVirtualCamStatus');
-      return res.outputActive;
-    } catch {
-      return false;
-    }
+    const result = await this.requireConnection().call('GetVirtualCamStatus');
+    return result.outputActive;
   }
-
   public async callVendor(vendorName: string, requestType: string, requestData?: Record<string, unknown>): Promise<unknown> {
-    if (!this.isConnected || !this.obs) return null;
-    try {
-      return await this.obs.call('CallVendorRequest', {
-        vendorName,
-        requestType,
-        requestData: requestData as any,
-      });
-    } catch (err) {
-      console.warn(`Vendor request ${vendorName}/${requestType} failed:`, err);
-      return null;
-    }
+    return this.requireConnection().call('CallVendorRequest', { vendorName, requestType, requestData: requestData as any });
   }
 
   public async fetchScenes(): Promise<SceneItem[]> {
-    if (!this.isConnected || !this.obs) return [];
-    try {
-      const response = await this.obs.call('GetSceneList');
-      const current = response.currentProgramSceneName;
-      const scenesList = response.scenes as Array<{ sceneName: string; sceneIndex: number }>;
-
-      const mappedScenes: SceneItem[] = scenesList.map((s, idx) => ({
-        id: `obs-scene-${idx}`,
-        name: s.sceneName,
-        active: s.sceneName === current,
-        sourcesCount: 3,
-        type: s.sceneName.toLowerCase().includes('cam')
-          ? 'camera'
-          : s.sceneName.toLowerCase().includes('midia') || s.sceneName.toLowerCase().includes('apresentacao')
-          ? 'media'
-          : s.sceneName.toLowerCase().includes('vert')
-          ? 'vertical'
-          : 'standard',
-      }));
-
-      this.onSceneListChange?.(mappedScenes);
-      if (current) this.onSceneChange?.(current);
-      return mappedScenes;
-    } catch {
-      return [];
-    }
+    const client = this.requireConnection();
+    const response = await client.call('GetSceneList');
+    const current = response.currentProgramSceneName;
+    const rawScenes = response.scenes as Array<{ sceneName: string; sceneIndex: number }>;
+    const mapped = await Promise.all(rawScenes.map(async scene => {
+      const items = await client.call('GetSceneItemList', { sceneName: scene.sceneName });
+      return {
+        id: `obs-scene-${scene.sceneIndex}`,
+        name: scene.sceneName,
+        active: scene.sceneName === current,
+        sourcesCount: items.sceneItems.length,
+        type: scene.sceneName.toLowerCase().includes('cam') ? 'camera' :
+          scene.sceneName.toLowerCase().includes('midia') || scene.sceneName.toLowerCase().includes('apresentacao') ? 'media' :
+          scene.sceneName.toLowerCase().includes('vert') ? 'vertical' : 'standard',
+      } as SceneItem;
+    }));
+    this.onSceneListChange?.(mapped);
+    if (current) this.onSceneChange?.(current);
+    return mapped;
   }
 
   public async setVideoSettings(fpsNumerator: number, fpsDenominator: number, baseWidth: number, baseHeight: number, outputWidth: number, outputHeight: number): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      await this.obs.call('SetVideoSettings', {
-        fpsNumerator,
-        fpsDenominator,
-        baseWidth,
-        baseHeight,
-        outputWidth,
-        outputHeight,
-      });
-      return true;
-    } catch (err) {
-      console.warn('SetVideoSettings failed:', err);
-      return false;
-    }
+    await this.requireConnection().call('SetVideoSettings', { fpsNumerator, fpsDenominator, baseWidth, baseHeight, outputWidth, outputHeight });
+    return true;
   }
-
   public async setInputMute(inputName: string, inputMuted: boolean): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      await this.obs.call('SetInputMute', { inputName, inputMuted });
-      return true;
-    } catch (err) {
-      console.warn(`SetInputMute failed for ${inputName}:`, err);
-      return false;
-    }
+    await this.requireConnection().call('SetInputMute', { inputName, inputMuted });
+    return true;
   }
-
   public async setInputVolume(inputName: string, inputVolumeMul: number): Promise<boolean> {
-    if (!this.isConnected || !this.obs) return false;
-    try {
-      await this.obs.call('SetInputVolume', { inputName, inputVolumeMul });
-      return true;
-    } catch (err) {
-      console.warn(`SetInputVolume failed for ${inputName}:`, err);
-      return false;
-    }
+    await this.requireConnection().call('SetInputVolume', { inputName, inputVolumeMul });
+    return true;
   }
-
-  // --- Telemetry Polling ---
 
   private startStatsPolling() {
     this.stopStatsPolling();
     this.statsInterval = window.setInterval(async () => {
       if (!this.isConnected || !this.obs) return;
       try {
-        const stats = await this.obs.call('GetStats');
-        const streamStatus = await this.obs.call('GetStreamStatus').catch(() => null);
-        const recordStatus = await this.obs.call('GetRecordStatus').catch(() => null);
-
-        this.onStatsUpdate?.({
-          cpuUsage: stats.cpuUsage ?? 15,
-          fps: stats.activeFps ?? 60,
-          memoryUsageMb: stats.memoryUsage ?? 350,
-          isStreaming: streamStatus?.outputActive ?? false,
-          streamingTime: streamStatus?.outputDuration ? Math.floor(streamStatus.outputDuration / 1000) : 0,
-          bitrate: streamStatus?.outputBytes ? Math.round((streamStatus.outputBytes * 8) / 1024 / (streamStatus.outputDuration / 1000 || 1)) : 6000,
-          droppedFrames: streamStatus?.outputSkippedFrames ?? 0,
-          totalFrames: streamStatus?.outputTotalFrames ?? 0,
-          isRecording: recordStatus?.outputActive ?? false,
-          recordingTime: recordStatus?.outputDuration ? Math.floor(recordStatus.outputDuration / 1000) : 0,
-        });
-      } catch {
-        // Polling error non-blocking
+        const [stats, stream, record] = await Promise.all([
+          this.obs.call('GetStats'),
+          this.obs.call('GetStreamStatus'),
+          this.obs.call('GetRecordStatus'),
+        ]);
+        const update: Partial<StreamStats> = {
+          cpuUsage: Number.isFinite(stats.cpuUsage) ? stats.cpuUsage : undefined,
+          fps: Number.isFinite(stats.activeFps) ? stats.activeFps : undefined,
+          memoryUsageMb: Number.isFinite(stats.memoryUsage) ? stats.memoryUsage : undefined,
+          isStreaming: stream.outputActive,
+          streamingTime: Number.isFinite(stream.outputDuration) ? Math.floor(stream.outputDuration / 1000) : undefined,
+          bitrate: Number.isFinite(stream.outputBytes) && stream.outputDuration > 0
+            ? Math.round(stream.outputBytes * 8 / 1024 / (stream.outputDuration / 1000)) : undefined,
+          droppedFrames: Number.isFinite(stream.outputSkippedFrames) ? stream.outputSkippedFrames : undefined,
+          totalFrames: Number.isFinite(stream.outputTotalFrames) ? stream.outputTotalFrames : undefined,
+          isRecording: record.outputActive,
+          recordingTime: Number.isFinite(record.outputDuration) ? Math.floor(record.outputDuration / 1000) : undefined,
+        };
+        this.onStatsUpdate?.(update);
+      } catch (error) {
+        console.error('Falha ao consultar telemetria OBS; valores anteriores foram preservados:', error);
       }
     }, 2000);
   }
-
   private stopStatsPolling() {
-    if (this.statsInterval !== null) {
-      clearInterval(this.statsInterval);
-      this.statsInterval = null;
-    }
+    if (this.statsInterval !== null) { clearInterval(this.statsInterval); this.statsInterval = null; }
   }
 }
-
 export const obsService = new OBSWebSocketService();

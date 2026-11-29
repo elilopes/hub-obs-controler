@@ -146,8 +146,8 @@ export default function App() {
 
   // Status Message Feedback
   const [statusMessage, setStatusMessage] = useState<{ text: string; color: string }>({
-    text: 'Pronto para transmitir com OBS WebSocket v5',
-    color: '#16a34a',
+    text: 'OBS desconectado — conecte ao serviço para habilitar comandos reais.',
+    color: '#d97706',
   });
 
   // OBS Connection State
@@ -157,10 +157,10 @@ export default function App() {
     host: activeProfile.host,
     port: activeProfile.port,
     password: activeProfile.password,
-    connected: activeProfile.mode === 'simulation',
+    connected: false,
     connecting: false,
-    version: '30.1.2',
-    webSocketVersion: '5.4.1',
+    version: undefined,
+    webSocketVersion: undefined,
   });
 
   // Telemetry & Broadcast Stats
@@ -169,25 +169,17 @@ export default function App() {
     isRecording: false,
     streamingTime: 0,
     recordingTime: 0,
-    cpuUsage: 14.2,
-    fps: 60.0,
-    bitrate: 6000,
+    cpuUsage: 0,
+    fps: 0,
+    bitrate: 0,
     droppedFrames: 0,
-    totalFrames: 14200,
-    memoryUsageMb: 320,
+    totalFrames: 0,
+    memoryUsageMb: 0,
   });
 
   // Scenes
-  const [scenes, setScenes] = useState<SceneItem[]>([
-    { id: '1', name: 'Cena_Principal', active: true, sourcesCount: 4, type: 'standard' },
-    { id: '2', name: 'Apresentacao', active: false, sourcesCount: 3, type: 'media' },
-    { id: '3', name: 'Gameplay', active: false, sourcesCount: 5, type: 'standard' },
-    { id: '4', name: 'Webcam_FullScreen', active: false, sourcesCount: 2, type: 'camera' },
-    { id: '5', name: 'Letreiro_Aviso', active: false, sourcesCount: 2, type: 'standard' },
-    { id: '6', name: 'BRB_Intervalo', active: false, sourcesCount: 3, type: 'media' },
-    { id: '7', name: 'Encerramento', active: false, sourcesCount: 2, type: 'media' },
-  ]);
-  const [currentScene, setCurrentScene] = useState('Cena_Principal');
+  const [scenes, setScenes] = useState<SceneItem[]>([]);
+  const [currentScene, setCurrentScene] = useState('');
 
   // PTZ Virtual Camera state
   const [ptzState, setPtzState] = useState({ panX: 0, panY: 0, zoom: 1.0 });
@@ -293,15 +285,10 @@ export default function App() {
         setStatusMessage({ text: `❌ Falha ao conectar no OBS: ${errorMsg}`, color: '#dc2626' });
       }
     } else {
-      // Simulation / Hub mode
+      // Demo profile does not represent a real OBS connection and cannot execute commands.
       await obsService.disconnect();
-      setObsConfig((prev) => ({
-        ...prev,
-        connected: true,
-        connecting: false,
-        error: undefined,
-      }));
-      setStatusMessage({ text: `Modo Simulação Central Hub Ativo (${profile.name})`, color: '#2563eb' });
+      setObsConfig((prev) => ({ ...prev, connected: false, connecting: false, error: 'Perfil de demonstração: sem conexão com OBS.' }));
+      setStatusMessage({ text: `Perfil de demonstração selecionado (${profile.name}); comandos reais permanecem desabilitados.`, color: '#d97706' });
     }
   }, []);
 
@@ -329,9 +316,7 @@ export default function App() {
     };
 
     obsService.onSceneListChange = (newScenes) => {
-      if (newScenes && newScenes.length > 0) {
-        setScenes(newScenes);
-      }
+      setScenes(newScenes);
     };
 
     obsService.onStreamStateChange = (isStreaming) => {
@@ -356,95 +341,23 @@ export default function App() {
     };
   }, [activeProfile, handleConnectProfile]);
 
-  // Telemetry Simulation Timer (runs when in simulation mode or when streaming)
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (obsConfig.mode === 'simulation') {
-        setStats((prev) => {
-          let newStreamingTime = prev.streamingTime;
-          let newRecordingTime = prev.recordingTime;
-          let newBitrate = prev.bitrate;
-          let newCpu = prev.cpuUsage;
-
-          if (prev.isStreaming) {
-            newStreamingTime += 1;
-            newBitrate = Math.round(5900 + (Math.random() - 0.5) * 250);
-            newCpu = 22 + (Math.random() - 0.5) * 6;
-          } else {
-            newBitrate = 0;
-            newCpu = 12 + (Math.random() - 0.5) * 3;
-          }
-
-          if (prev.isRecording) {
-            newRecordingTime += 1;
-          }
-
-          return {
-            ...prev,
-            streamingTime: newStreamingTime,
-            recordingTime: newRecordingTime,
-            bitrate: newBitrate,
-            cpuUsage: Math.max(5, Math.min(95, newCpu)),
-            totalFrames: prev.totalFrames + (prev.isStreaming ? 60 : 0),
-            fps: prev.isStreaming ? 59.94 + (Math.random() - 0.5) * 0.2 : 60.0,
-          };
-        });
-      }
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [obsConfig.mode]);
+  // Telemetry is sourced exclusively from OBS WebSocket events and GetStats.
 
   // Actions
   const handleToggleStream = async () => {
-    if (stats.isStreaming) {
-      if (obsConfig.mode === 'direct') {
-        try {
-          await obsService.stopStream();
-        } catch (err) {
-          console.error('StopStream error:', err);
-        }
-      }
-      setStats((prev) => ({ ...prev, isStreaming: false, streamingTime: 0 }));
-      setStatusMessage({ text: 'Transmissão encerrada no OBS', color: '#dc2626' });
-    } else {
-      if (obsConfig.mode === 'direct') {
-        try {
-          await obsService.startStream();
-        } catch (err) {
-          console.error('StartStream error:', err);
-        }
-      }
-      setStats((prev) => ({ ...prev, isStreaming: true, streamingTime: 0 }));
-      setStatusMessage({ text: '🔴 TRANSMISSÃO AO VIVO INICIADA!', color: '#16a34a' });
-    }
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('Conecte ao OBS em modo Direct. Demonstração não executa transmissões reais.');
+      if (stats.isStreaming) { await obsService.stopStream(); setStatusMessage({ text: 'Solicitação de parada confirmada pelo OBS.', color: '#d97706' }); }
+      else { await obsService.startStream(); setStatusMessage({ text: 'Solicitação de início confirmada pelo OBS; aguardando evento de estado.', color: '#16a34a' }); }
+    } catch (err) { setStatusMessage({ text: `Falha ao controlar transmissão: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleToggleRecord = async () => {
-    if (stats.isRecording) {
-      if (obsConfig.mode === 'direct') {
-        try {
-          await obsService.stopRecord();
-        } catch (err) {
-          console.error('StopRecord error:', err);
-        }
-      }
-      setStats((prev) => ({ ...prev, isRecording: false, recordingTime: 0 }));
-      setStatusMessage({ 
-        text: '📁 Gravação salva no OBS! [Open Last Recording: Pasta de arquivos aberta automaticamente]', 
-        color: '#16a34a' 
-      });
-    } else {
-      if (obsConfig.mode === 'direct') {
-        try {
-          await obsService.startRecord();
-        } catch (err) {
-          console.error('StartRecord error:', err);
-        }
-      }
-      setStats((prev) => ({ ...prev, isRecording: true, recordingTime: 0 }));
-      setStatusMessage({ text: '⏺ Gravando localmente no OBS Studio...', color: '#16a34a' });
-    }
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('Conecte ao OBS em modo Direct. Demonstração não executa gravações reais.');
+      if (stats.isRecording) { await obsService.stopRecord(); setStatusMessage({ text: 'Solicitação de parada da gravação confirmada pelo OBS.', color: '#d97706' }); }
+      else { await obsService.startRecord(); setStatusMessage({ text: 'Solicitação de gravação confirmada pelo OBS; aguardando evento de estado.', color: '#16a34a' }); }
+    } catch (err) { setStatusMessage({ text: `Falha ao controlar gravação: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   // Global Hotkeys Listener
@@ -518,18 +431,13 @@ export default function App() {
   }, [hotkeys, stats.isStreaming, stats.isRecording, isVirtualCamActive, scenes]);
 
   const handleSelectScene = async (sceneName: string) => {
-    setCurrentScene(sceneName);
-    setScenes((prev) =>
-      prev.map((s) => ({ ...s, active: s.name === sceneName }))
-    );
-    if (obsConfig.mode === 'direct') {
-      try {
-        await obsService.setScene(sceneName);
-      } catch (err) {
-        console.error('SetScene error:', err);
-      }
-    }
-    setStatusMessage({ text: `Cena alterada para: ${sceneName}`, color: '#2563eb' });
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      await obsService.setScene(sceneName);
+      setCurrentScene(sceneName);
+      setScenes((prev) => prev.map((s) => ({ ...s, active: s.name === sceneName })));
+      setStatusMessage({ text: `OBS confirmou a troca para a cena: ${sceneName}`, color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Falha ao trocar cena: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleCreateDefaultScenes = async () => {
@@ -562,14 +470,11 @@ export default function App() {
   };
 
   const handleSaveReplay = async () => {
-    if (obsConfig.mode === 'direct') {
-      try {
-        await obsService.saveReplayBuffer();
-      } catch (err) {
-        console.error('Replay error:', err);
-      }
-    }
-    setStatusMessage({ text: '💾 Buffer de Replay salvo!', color: '#d97706' });
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      await obsService.saveReplayBuffer();
+      setStatusMessage({ text: 'OBS confirmou o comando de salvar Replay Buffer.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Não foi possível salvar o Replay Buffer: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handlePTZControl = (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => {
@@ -587,29 +492,20 @@ export default function App() {
     });
   };
 
-  const handleUpdateTicker = async (
-    text: string, 
-    _isBlinking: boolean, 
-    _color: string, 
-    _speed: string, 
-    badge?: string
-  ) => {
-    if (obsConfig.mode === 'direct') {
-      const fullText = badge ? `${badge} ${text}` : text;
-      await obsService.setTextSource('Letreiro_Aviso', fullText);
-    }
-    if (!text) {
-      setStatusMessage({ text: 'Letreiro ocultado / limpo na live', color: '#64748b' });
-    } else {
-      setStatusMessage({ text: `📢 Letreiro atualizado no OBS (${badge || 'Ao Vivo'})`, color: '#16a34a' });
-    }
+  const handleUpdateTicker = async (text: string, badge?: string) => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      await obsService.setTextSource('Letreiro_Aviso', badge ? `${badge} ${text}` : text);
+      setStatusMessage({ text: text ? 'Fonte de texto atualizada pelo OBS.' : 'Fonte de texto limpa pelo OBS.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Falha ao atualizar letreiro: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleApplyCustomProfile = async (platform: string, server: string, key: string) => {
-    if (obsConfig.mode === 'direct') {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
       await obsService.setStreamServiceSettings('rtmp_custom', server, key);
-    }
-    setStatusMessage({ text: `✅ Perfil (${platform.toUpperCase()}) injetado no OBS Studio!`, color: '#16a34a' });
+      setStatusMessage({ text: `Perfil ${platform.toUpperCase()} aplicado e confirmado pelo OBS.`, color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Falha ao aplicar perfil: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleAddDestination = (dest: Omit<RTMPDestination, 'id'>) => {
@@ -633,61 +529,27 @@ export default function App() {
     );
   };
 
-  const handleStartAllRTMP = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('obs-multi-rtmp', 'StartAll');
-    }
-    setDestinations((prev) => prev.map((d) => ({ ...d, status: 'streaming' })));
-    setStatusMessage({ text: '🚀 Multi-RTMP: Transmissões secundárias iniciadas!', color: '#16a34a' });
+  const runVendorAction = async (vendor: string, request: string, successText: string) => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      await obsService.callVendor(vendor, request);
+      setStatusMessage({ text: successText, color: '#16a34a' }); return true;
+    } catch (err) { setStatusMessage({ text: `Falha ${vendor}: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
   };
-
-  const handleStopAllRTMP = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('obs-multi-rtmp', 'StopAll');
-    }
-    setDestinations((prev) => prev.map((d) => ({ ...d, status: 'idle' })));
-    setStatusMessage({ text: '🛑 Multi-RTMP: Destinos secundários encerrados.', color: '#dc2626' });
-  };
-
-  const handleSyncAitum = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('aitum-vertical', 'SyncCanvas');
-    }
-    setStatusMessage({ text: '🔄 Canvas Vertical Aitum 9:16 sincronizado com sucesso!', color: '#16a34a' });
-  };
-
-  const handleStartAitum = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('aitum-vertical', 'StartStreaming');
-    }
-    setAitumStreaming(true);
-    setStatusMessage({ text: '📱 Live Vertical Aitum (TikTok/Instagram) INICIADA!', color: '#16a34a' });
-  };
-
-  const handleStopAitum = async () => {
-    if (obsConfig.mode === 'direct') {
-      await obsService.callVendor('aitum-vertical', 'StopStreaming');
-    }
-    setAitumStreaming(false);
-    setStatusMessage({ text: '📱 Live Vertical Aitum PARADA.', color: '#dc2626' });
-  };
+  const handleStartAllRTMP = async () => { if (await runVendorAction('obs-multi-rtmp','StartAll','Plugin obs-multi-rtmp confirmou StartAll.')) setDestinations(prev=>prev.map(d=>({...d,status:'streaming'}))); };
+  const handleStopAllRTMP = async () => { if (await runVendorAction('obs-multi-rtmp','StopAll','Plugin obs-multi-rtmp confirmou StopAll.')) setDestinations(prev=>prev.map(d=>({...d,status:'idle'}))); };
+  const handleSyncAitum = async () => { await runVendorAction('aitum-vertical','SyncCanvas','Aitum confirmou SyncCanvas.'); };
+  const handleStartAitum = async () => { if (await runVendorAction('aitum-vertical','StartStreaming','Aitum confirmou StartStreaming.')) setAitumStreaming(true); };
+  const handleStopAitum = async () => { if (await runVendorAction('aitum-vertical','StopStreaming','Aitum confirmou StopStreaming.')) setAitumStreaming(false); };
 
   const handleToggleVirtualCam = async () => {
-    const nextState = !isVirtualCamActive;
-    setIsVirtualCamActive(nextState);
-    if (obsConfig.mode === 'direct') {
-      if (nextState) {
-        await obsService.startVirtualCam();
-      } else {
-        await obsService.stopVirtualCam();
-      }
-    }
-    setStatusMessage({
-      text: nextState
-        ? '📹 Câmera Virtual do OBS ATIVADA! Disponível no Zoom, Google Meet e Teams como webcam USB.'
-        : '📹 Câmera Virtual do OBS DESATIVADA.',
-      color: nextState ? '#16a34a' : '#64748b',
-    });
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      const nextState = !isVirtualCamActive;
+      if (nextState) await obsService.startVirtualCam(); else await obsService.stopVirtualCam();
+      setIsVirtualCamActive(nextState);
+      setStatusMessage({ text: nextState ? 'OBS confirmou a ativação da câmera virtual.' : 'OBS confirmou a desativação da câmera virtual.', color: '#16a34a' });
+    } catch (err) { setStatusMessage({ text: `Falha na câmera virtual: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
   const handleExecuteCrossStreamCopy = (payload: CrossStreamCopyPayload) => {
@@ -766,34 +628,13 @@ export default function App() {
     liveConfig: LiveQualityConfig,
     recordConfig: RecordQualityConfig
   ): Promise<boolean> => {
-    if (obsConfig.mode === 'direct') {
-      try {
-        const fpsNum = Math.round(liveConfig.fps * 100);
-        const fpsDen = 100;
-        await obsService.setVideoSettings(
-          fpsNum,
-          fpsDen,
-          liveConfig.width,
-          liveConfig.height,
-          liveConfig.width,
-          liveConfig.height
-        );
-      } catch (err) {
-        console.warn('SetVideoSettings direct call warning:', err);
-      }
-    }
-
-    setStats((prev) => ({
-      ...prev,
-      bitrate: liveConfig.bitrate,
-      fps: liveConfig.fps,
-    }));
-
-    setStatusMessage({
-      text: `✅ Qualidade de Vídeo gravada: Live ${liveConfig.width}x${liveConfig.height} @ ${liveConfig.fps}fps (${liveConfig.bitrate} kbps) | Gravação ${recordConfig.format.toUpperCase()} (${recordConfig.qualityMode === 'cqp' ? `CQP ${recordConfig.cqpLevel}` : `${recordConfig.bitrate} kbps`})`,
-      color: '#16a34a',
-    });
-    return true;
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      if (type === 'record') throw new Error('Este formulário ainda não envia as configurações de encoder/gravação para o OBS.');
+      await obsService.setVideoSettings(Math.round(liveConfig.fps * 100),100,liveConfig.width,liveConfig.height,liveConfig.width,liveConfig.height);
+      setStatusMessage({ text: `OBS confirmou resolução ${liveConfig.width}x${liveConfig.height} e ${liveConfig.fps} FPS. Bitrate e encoder não foram alterados por esta solicitação.`, color: '#16a34a' });
+      return true;
+    } catch (err) { setStatusMessage({ text: `Falha ao aplicar qualidade: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); return false; }
   };
 
   const handleTriggerScriptSim = (scriptId: string, name: string) => {

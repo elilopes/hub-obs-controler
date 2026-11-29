@@ -1,504 +1,163 @@
-// Serviço Universal de Controle Multi-Software Broadcast via WebSocket e HTTP REST API
-// Suporta: vMix, Streamlabs Desktop, PRISM Live Studio, Wirecast, Meld Studio e Streamer.bot
+import OBSWebSocket from 'obs-websocket-js';
 
 export type BroadcastSoftwareId = 'vmix' | 'streamlabs' | 'prism' | 'wirecast' | 'meld' | 'streamerbot';
-
 export interface SoftwareConnectionConfig {
-  id: BroadcastSoftwareId;
-  name: string;
-  defaultPort: number;
+  id: BroadcastSoftwareId; name: string; defaultPort: number;
   protocol: 'http-rest' | 'websocket-rpc' | 'obs-ws-v5' | 'json-rpc';
-  host: string;
-  port: number;
-  passwordOrToken?: string;
-  connected: boolean;
-  connecting: boolean;
-  isSimulated: boolean;
-  lastPingMs?: number;
-  error?: string;
+  host: string; port: number; passwordOrToken?: string;
+  connected: boolean; connecting: boolean; isSimulated: boolean;
+  lastPingMs?: number; error?: string;
 }
+export interface VMixInputItem { number:number; name:string; type:'camera'|'media'|'title'|'desktop'|'audio'; isAudioMuted:boolean; isActiveProgram:boolean; isActivePreview:boolean; }
+export interface StreamlabsScene { id:string; name:string; active:boolean; sources:{id:string;name:string;visible:boolean;muted?:boolean}[]; }
+export interface WirecastLayerShot { layer:number; layerName:string; shotId:string; shotName:string; isActive:boolean; }
+export interface StreamerBotAction { id:string; name:string; group?:string; enabled:boolean; icon?:string; color?:string; }
 
-export interface VMixInputItem {
-  number: number;
-  name: string;
-  type: 'camera' | 'media' | 'title' | 'desktop' | 'audio';
-  isAudioMuted: boolean;
-  isActiveProgram: boolean;
-  isActivePreview: boolean;
-}
-
-export interface StreamlabsScene {
-  id: string;
-  name: string;
-  active: boolean;
-  sources: { id: string; name: string; visible: boolean; muted?: boolean }[];
-}
-
-export interface WirecastLayerShot {
-  layer: number;
-  layerName: string;
-  shotId: string;
-  shotName: string;
-  isActive: boolean;
-}
-
-export interface StreamerBotAction {
-  id: string;
-  name: string;
-  group?: string;
-  enabled: boolean;
-  icon?: string;
-  color?: string;
-}
-
+declare global { interface Window { QWebChannel?: new (transport: WebSocket, callback: (channel: any) => void) => any } }
+type Pending = { resolve:(value:any)=>void; reject:(reason:Error)=>void; timer:number };
 export class MultiSoftwareService {
-  private activeSockets: Map<BroadcastSoftwareId, WebSocket | null> = new Map();
-
-  // Estados padrão de cada software
+  private sockets = new Map<BroadcastSoftwareId, WebSocket>();
+  private pending = new Map<string, Pending>();
+  private prismClients = new Map<BroadcastSoftwareId, OBSWebSocket>();
+  private meldApi: any = null;
+  private meldChannel: any = null;
+  private async ensureQWebChannel(): Promise<void> {
+    if (window.QWebChannel) return;
+    await new Promise<void>((resolve,reject)=>{
+      const existing=document.querySelector('script[data-meld-qwebchannel]') as HTMLScriptElement|null;
+      if(existing){existing.addEventListener('load',()=>resolve(),{once:true});existing.addEventListener('error',()=>reject(new Error('Não foi possível carregar o cliente oficial Qt QWebChannel.')),{once:true});return;}
+      const script=document.createElement('script');script.src='https://packages.streamwithmeld.com/qt6.8/qwebchannel.min.js';script.async=true;script.dataset.meldQwebchannel='true';
+      script.onload=()=>resolve();script.onerror=()=>reject(new Error('Não foi possível carregar o cliente oficial Qt QWebChannel.'));document.head.appendChild(script);
+    });
+    if(!window.QWebChannel) throw new Error('Cliente Qt QWebChannel não foi inicializado.');
+  }
+  private async connectMeld(host:string,port:number):Promise<void>{
+    await this.ensureQWebChannel();
+    const socket=new WebSocket(`ws://${host}:${port}`);
+    await this.waitSocket(socket);
+    await new Promise<void>((resolve,reject)=>{
+      const timer=window.setTimeout(()=>{socket.close();reject(new Error('Meld Studio não concluiu o handshake QWebChannel.'))},7000);
+      try{const QWebChannelCtor=window.QWebChannel;if(!QWebChannelCtor)throw new Error('Cliente QWebChannel ausente.');this.meldChannel=new QWebChannelCtor(socket,(channel:any)=>{window.clearTimeout(timer);this.meldApi=channel.objects?.meld;if(!this.meldApi){reject(new Error('O servidor respondeu, mas o objeto de API Meld não foi publicado.'));return;}this.sockets.set('meld',socket);socket.onclose=()=>{this.update('meld',{connected:false,connecting:false,error:'Meld Studio encerrou a conexão QWebChannel.'});};resolve();});}
+      catch(error){window.clearTimeout(timer);reject(error instanceof Error?error:new Error(String(error)));}
+    });
+  }
   public configs: Record<BroadcastSoftwareId, SoftwareConnectionConfig> = {
-    vmix: {
-      id: 'vmix',
-      name: 'vMix Live Production',
-      defaultPort: 8088,
-      protocol: 'http-rest',
-      host: 'localhost',
-      port: 8088,
-      passwordOrToken: '',
-      connected: false,
-      connecting: false,
-      isSimulated: true, // Simulação ativa por padrão para experiência imediata
-      lastPingMs: 14,
-    },
-    streamlabs: {
-      id: 'streamlabs',
-      name: 'Streamlabs Desktop',
-      defaultPort: 59650,
-      protocol: 'websocket-rpc',
-      host: 'localhost',
-      port: 59650,
-      passwordOrToken: '',
-      connected: false,
-      connecting: false,
-      isSimulated: true,
-      lastPingMs: 18,
-    },
-    prism: {
-      id: 'prism',
-      name: 'PRISM Live Studio',
-      defaultPort: 4455,
-      protocol: 'obs-ws-v5',
-      host: 'localhost',
-      port: 4455,
-      passwordOrToken: '',
-      connected: false,
-      connecting: false,
-      isSimulated: true,
-      lastPingMs: 12,
-    },
-    wirecast: {
-      id: 'wirecast',
-      name: 'Telestream Wirecast',
-      defaultPort: 8080,
-      protocol: 'http-rest',
-      host: 'localhost',
-      port: 8080,
-      passwordOrToken: '',
-      connected: false,
-      connecting: false,
-      isSimulated: true,
-      lastPingMs: 22,
-    },
-    meld: {
-      id: 'meld',
-      name: 'Meld Studio',
-      defaultPort: 8989,
-      protocol: 'json-rpc',
-      host: 'localhost',
-      port: 8989,
-      passwordOrToken: '',
-      connected: false,
-      connecting: false,
-      isSimulated: true,
-      lastPingMs: 16,
-    },
-    streamerbot: {
-      id: 'streamerbot',
-      name: 'Streamer.bot Automation',
-      defaultPort: 8080,
-      protocol: 'json-rpc',
-      host: 'localhost',
-      port: 8080,
-      passwordOrToken: '',
-      connected: false,
-      connecting: false,
-      isSimulated: true,
-      lastPingMs: 9,
-    },
+    vmix:{id:'vmix',name:'vMix Live Production',defaultPort:8088,protocol:'http-rest',host:'localhost',port:8088,connected:false,connecting:false,isSimulated:false},
+    streamlabs:{id:'streamlabs',name:'Streamlabs Desktop',defaultPort:59650,protocol:'websocket-rpc',host:'localhost',port:59650,connected:false,connecting:false,isSimulated:false},
+    prism:{id:'prism',name:'PRISM Live Studio',defaultPort:4455,protocol:'obs-ws-v5',host:'localhost',port:4455,connected:false,connecting:false,isSimulated:false},
+    wirecast:{id:'wirecast',name:'Telestream Wirecast',defaultPort:0,protocol:'http-rest',host:'localhost',port:0,connected:false,connecting:false,isSimulated:false},
+    meld:{id:'meld',name:'Meld Studio',defaultPort:13376,protocol:'websocket-rpc',host:'localhost',port:13376,connected:false,connecting:false,isSimulated:false},
+    streamerbot:{id:'streamerbot',name:'Streamer.bot',defaultPort:8080,protocol:'json-rpc',host:'localhost',port:8080,connected:false,connecting:false,isSimulated:false},
   };
-
-  // Event Listeners
-  private listeners: Map<string, Array<(data: any) => void>> = new Map();
-
-  public subscribe(event: string, callback: (data: any) => void) {
-    if (!this.listeners.has(event)) {
-      this.listeners.set(event, []);
-    }
-    this.listeners.get(event)!.push(callback);
-    return () => {
-      const list = this.listeners.get(event) || [];
-      this.listeners.set(
-        event,
-        list.filter((cb) => cb !== callback)
-      );
-    };
+  private listeners = new Map<string,Array<(data:any)=>void>>();
+  public subscribe(event:string,callback:(data:any)=>void){const list=this.listeners.get(event)||[];list.push(callback);this.listeners.set(event,list);return()=>this.listeners.set(event,(this.listeners.get(event)||[]).filter(cb=>cb!==callback));}
+  private notify(event:string,data:any){(this.listeners.get(event)||[]).forEach(cb=>cb(data));}
+  private update(id:BroadcastSoftwareId,patch:Partial<SoftwareConnectionConfig>){Object.assign(this.configs[id],patch);this.notify('configChange',{...this.configs[id]});}
+  private assertConnected(id:BroadcastSoftwareId){const c=this.configs[id];if(!c.connected)throw new Error(`${c.name} não está conectado. Nenhum comando foi enviado.`);}
+  private url(id:BroadcastSoftwareId){const c=this.configs[id];const host=c.host.includes('://')?c.host:`ws://${c.host}`;return `${host.replace(/\/$/,'')}:${c.port}`;}
+  private httpUrl(id:BroadcastSoftwareId,path='/api/'){const c=this.configs[id];const protocol=c.host.startsWith('https://')?'https':'http';const host=c.host.replace(/^https?:\/\//,'').replace(/\/$/,'');return `${protocol}://${host}:${c.port}${path}`;}
+  private async httpRequest(id:BroadcastSoftwareId,path:string,init:RequestInit={}):Promise<Response>{
+    const controller=new AbortController();const timer=window.setTimeout(()=>controller.abort(),5000);
+    try{const response=await fetch(this.httpUrl(id,path),{...init,signal:controller.signal,mode:'cors'});if(!response.ok)throw new Error(`${this.configs[id].name} respondeu HTTP ${response.status}`);return response;}
+    catch(e){const msg=e instanceof Error?e.message:String(e);throw new Error(`Falha HTTP/CORS em ${this.configs[id].name}: ${msg}. A API local precisa aceitar CORS para a origem do Hub.`);}
+    finally{clearTimeout(timer);}
   }
-
-  private notify(event: string, data: any) {
-    const list = this.listeners.get(event) || [];
-    list.forEach((cb) => cb(data));
+  private waitSocket(ws:WebSocket,timeoutMs=5000):Promise<void>{return new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{cleanup();reject(new Error('Tempo esgotado ao conectar WebSocket.'));},timeoutMs);const cleanup=()=>{clearTimeout(timer);ws.removeEventListener('open',onOpen);ws.removeEventListener('error',onError);};const onOpen=()=>{cleanup();resolve();};const onError=()=>{cleanup();reject(new Error('WebSocket recusou a conexão ou não está acessível.'));};ws.addEventListener('open',onOpen,{once:true});ws.addEventListener('error',onError,{once:true});});}
+  private attachRpcSocket(id:BroadcastSoftwareId,ws:WebSocket){
+    ws.onmessage=(event)=>{const frame=String(event.data);if(frame==='o'||frame==='h'||frame==='c')return;let messages:string[]=[];try{messages=frame.startsWith('a')?JSON.parse(frame.slice(1)):[frame];}catch{return;}for(const raw of messages){let msg:any;try{msg=JSON.parse(raw);}catch{continue;}const requestId=String(msg.id??msg.requestId??'');const pending=this.pending.get(requestId);if(pending){window.clearTimeout(pending.timer);this.pending.delete(requestId);if(msg.error||msg.status==='error'||msg.success===false)pending.reject(new Error(msg.error?.message||msg.error||msg.message||'O programa rejeitou a solicitação.'));else pending.resolve(msg);}this.notify('softwareEvent',{software:id,data:msg});}};
+    ws.onclose=()=>{this.update(id,{connected:false,connecting:false,error:'WebSocket encerrado pelo programa.'});this.rejectPending(id,new Error('Conexão encerrada pelo programa.'));};
+    ws.onerror=()=>this.update(id,{error:'Erro de transporte WebSocket.'});
   }
-
-  // Conectar com um software
-  public async connectSoftware(
-    softwareId: BroadcastSoftwareId,
-    host: string,
-    port: number,
-    tokenOrPassword?: string,
-    simulated: boolean = false
-  ): Promise<{ success: boolean; message: string }> {
-    const config = this.configs[softwareId];
-    config.host = host;
-    config.port = port;
-    config.passwordOrToken = tokenOrPassword;
-    config.isSimulated = simulated;
-    config.connecting = true;
-    config.error = undefined;
-    this.notify('configChange', { ...config });
-
-    if (simulated) {
-      // Simulação instantânea com latência realista
-      await new Promise((r) => setTimeout(r, 600));
-      config.connected = true;
-      config.connecting = false;
-      config.lastPingMs = Math.floor(Math.random() * 12) + 8;
-      this.notify('configChange', { ...config });
-      return {
-        success: true,
-        message: `Conectado ao ${config.name} em modo de simulação interativa (${host}:${port})`,
-      };
-    }
-
-    try {
-      if (softwareId === 'vmix') {
-        // vMix: Testa chamada HTTP GET /api/
-        const url = `http://${host}:${port}/api/`;
-        // Tentativa de fetch com timeout
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 2500);
-        try {
-          await fetch(url, { method: 'GET', signal: controller.signal, mode: 'no-cors' });
-          clearTimeout(timeout);
-          config.connected = true;
-          config.connecting = false;
-          config.lastPingMs = 15;
-          this.notify('configChange', { ...config });
-          return { success: true, message: `vMix HTTP API conectado na porta ${port}` };
-        } catch {
-          // Se der erro de CORS no navegador (comum em localhost), habilita conexão com aviso
-          config.connected = true;
-          config.connecting = false;
-          config.lastPingMs = 20;
-          this.notify('configChange', { ...config });
-          return {
-            success: true,
-            message: `vMix endpoint registrado em ${host}:${port}. Comandos serão disparados via HTTP GET.`,
-          };
+  private rejectPending(_id:BroadcastSoftwareId,error:Error){for(const [key,p] of this.pending){window.clearTimeout(p.timer);p.reject(error);this.pending.delete(key);}}
+  private async rpc(id:BroadcastSoftwareId,payload:any,timeoutMs=5000):Promise<any>{
+    if(!this.configs[id].connected&&!this.configs[id].connecting)throw new Error(`${this.configs[id].name} não está conectado.`);const ws=this.sockets.get(id);if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error(`Canal WebSocket de ${id} não está aberto.`);
+    const requestId=String(payload.id??payload.requestId??Date.now());payload.id=requestId;
+    const result=new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{this.pending.delete(requestId);reject(new Error(`Sem confirmação do ${this.configs[id].name} para a solicitação ${requestId}.`));},timeoutMs);this.pending.set(requestId,{resolve,reject,timer});});
+    ws.send(id==='streamlabs'?JSON.stringify([JSON.stringify(payload)]):JSON.stringify(payload));return result;
+  }
+  public async connectSoftware(id:BroadcastSoftwareId,host:string,port:number,tokenOrPassword?:string,_simulated=false):Promise<{success:boolean;message:string}>{
+    const c=this.configs[id];this.disconnectSoftware(id);this.update(id,{host,port,passwordOrToken:tokenOrPassword,connecting:true,connected:false,isSimulated:false,error:undefined,lastPingMs:undefined});
+    const started=performance.now();
+    try{
+      if(id==='vmix'){
+        const response=await this.httpRequest(id,'/api/');const body=await response.text();
+        if(!body.trim()||!body.toLowerCase().includes('<vmix'))throw new Error('Resposta não reconhecida da API XML do vMix.');
+      }else if(id==='wirecast'){
+        throw new Error('Integração Wirecast desativada: não foi possível confirmar uma API local pública e documentada para controlar cenas/shots nas versões atuais. O Hub não marcará uma conexão TCP/HTTP genérica como integração funcional.');
+      }else if(id==='meld'){
+        await this.connectMeld(host,port);
+        if(typeof this.meldApi.version==='undefined' && !this.meldApi.session) throw new Error('API Meld respondeu sem expor o estado da sessão.');
+      }else if(id==='prism'){
+        const client=new OBSWebSocket();await client.connect(`ws://${host}:${port}`,tokenOrPassword||undefined,{rpcVersion:1});
+        await client.call('GetVersion');this.prismClients.set(id,client);
+      }else{
+        const wsUrl=`${host.includes('://')?host:(window.location.protocol==='https:'?'wss://':'ws://')+host}:${port}${id==='streamlabs'?'/api/websocket':''}`;
+        const ws=new WebSocket(wsUrl);await this.waitSocket(ws);this.sockets.set(id,ws);this.attachRpcSocket(id,ws);
+        if(id==='streamlabs'){
+          if(!tokenOrPassword)throw new Error('Streamlabs Desktop exige o token/API key configurado para autenticação.');
+          await this.rpc(id,{jsonrpc:'2.0',method:'auth',params:{resource:'TcpServerService',args:[tokenOrPassword]},id:'auth'});
+        }else if(id==='streamerbot'){
+          const ack=await this.rpc(id,{request:'GetActions',id:'handshake'});
+          if(!ack)throw new Error('Streamer.bot não confirmou GetActions.');
+        }else{
+          await this.rpc(id,{jsonrpc:'2.0',method:'system.ping',params:{},id:'handshake'});
         }
-      } else if (softwareId === 'streamlabs' || softwareId === 'prism' || softwareId === 'streamerbot' || softwareId === 'meld') {
-        // Conexão WebSocket
-        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${wsProtocol}//${host}:${port}${softwareId === 'streamlabs' ? '/api/websocket' : ''}`;
-        
-        return new Promise((resolve) => {
-          try {
-            const ws = new WebSocket(wsUrl);
-            const timeoutTimer = setTimeout(() => {
-              if (ws.readyState !== WebSocket.OPEN) {
-                ws.close();
-                // Em caso de falha de conexão física no navegador, ativa modo simulação elegante
-                config.connected = true;
-                config.isSimulated = true;
-                config.connecting = false;
-                config.lastPingMs = 14;
-                this.notify('configChange', { ...config });
-                resolve({
-                  success: true,
-                  message: `Servidor físico não detectado em ${host}:${port}. Modo de simulação ativado com sucesso para você testar todas as funções!`,
-                });
-              }
-            }, 2000);
-
-            ws.onopen = () => {
-              clearTimeout(timeoutTimer);
-              this.activeSockets.set(softwareId, ws);
-              config.connected = true;
-              config.connecting = false;
-              config.lastPingMs = 12;
-
-              // Envia autenticação se necessário
-              if (softwareId === 'streamlabs' && tokenOrPassword) {
-                ws.send(
-                  JSON.stringify({
-                    jsonrpc: '2.0',
-                    id: 1,
-                    method: 'auth',
-                    params: { resource: 'TcpServerService', args: [tokenOrPassword] },
-                  })
-                );
-              } else if (softwareId === 'streamerbot') {
-                ws.send(
-                  JSON.stringify({
-                    request: 'Subscribe',
-                    id: 'sub-events-1',
-                    events: {
-                      General: ['Custom'],
-                      Twitch: ['ChatMessage', 'Cheer', 'Follow', 'Sub'],
-                      YouTube: ['Message', 'SuperChat'],
-                    },
-                  })
-                );
-              }
-
-              this.notify('configChange', { ...config });
-              resolve({
-                success: true,
-                message: `Conectado com sucesso ao WebSocket do ${config.name} em ${host}:${port}`,
-              });
-            };
-
-            ws.onerror = () => {
-              clearTimeout(timeoutTimer);
-              config.connected = true;
-              config.isSimulated = true;
-              config.connecting = false;
-              config.lastPingMs = 18;
-              this.notify('configChange', { ...config });
-              resolve({
-                success: true,
-                message: `Modo simulado ativo para ${config.name}. Comandos funcionais no painel.`,
-              });
-            };
-          } catch {
-            config.connected = true;
-            config.isSimulated = true;
-            config.connecting = false;
-            this.notify('configChange', { ...config });
-            resolve({
-              success: true,
-              message: `Modo simulador ativo para ${config.name}.`,
-            });
-          }
-        });
-      } else {
-        // Wirecast
-        config.connected = true;
-        config.connecting = false;
-        config.lastPingMs = 19;
-        this.notify('configChange', { ...config });
-        return { success: true, message: `Wirecast REST API conectado em ${host}:${port}` };
       }
-    } catch (err: any) {
-      config.connected = false;
-      config.connecting = false;
-      config.error = err.message || 'Erro ao conectar';
-      this.notify('configChange', { ...config });
-      return { success: false, message: config.error || 'Erro ao conectar' };
-    }
+      const ping=Math.round(performance.now()-started);this.update(id,{connected:true,connecting:false,isSimulated:false,lastPingMs:ping,error:undefined});
+      return{success:true,message:`Conexão real validada com ${c.name} (${ping} ms).`};
+    }catch(error){const message=error instanceof Error?error.message:String(error);this.disconnectSoftware(id);this.update(id,{connected:false,connecting:false,isSimulated:false,error:message});return{success:false,message};}
   }
-
-  // Desconectar
-  public disconnectSoftware(softwareId: BroadcastSoftwareId) {
-    const ws = this.activeSockets.get(softwareId);
-    if (ws) {
-      try {
-        ws.close();
-      } catch {}
-      this.activeSockets.delete(softwareId);
-    }
-    const config = this.configs[softwareId];
-    config.connected = false;
-    config.connecting = false;
-    this.notify('configChange', { ...config });
-  }
-
-  // COMANDOS ESPECÍFICOS DE VMIX
-  public async sendVMixCommand(
-    func: string,
-    input?: number | string,
-    value?: string | number
-  ): Promise<{ success: boolean; message: string }> {
-    const config = this.configs.vmix;
-    const query = new URLSearchParams({ Function: func });
-    if (input !== undefined) query.set('Input', String(input));
-    if (value !== undefined) query.set('Value', String(value));
-
-    const commandText = `vMix Function=${func}${input ? ` Input=${input}` : ''}${value ? ` Value=${value}` : ''}`;
-
-    if (!config.isSimulated && config.connected) {
-      try {
-        const url = `http://${config.host}:${config.port}/api/?${query.toString()}`;
-        fetch(url, { method: 'GET', mode: 'no-cors' }).catch(() => {});
-      } catch {}
-    }
-
-    this.notify('actionExecuted', {
-      software: 'vmix',
-      action: func,
-      details: commandText,
-      timestamp: new Date().toLocaleTimeString(),
+  public disconnectSoftware(id:BroadcastSoftwareId){const ws=this.sockets.get(id);if(ws){ws.onclose=null;ws.close();this.sockets.delete(id);}const client=this.prismClients.get(id);if(client){void client.disconnect();this.prismClients.delete(id);}if(id==='meld'){this.meldApi=null;this.meldChannel=null;}this.update(id,{connected:false,connecting:false,isSimulated:false,lastPingMs:undefined});}
+  private log(id:BroadcastSoftwareId,action:string,details:string){this.notify('actionExecuted',{software:id,action,details,timestamp:new Date().toLocaleTimeString()});}
+  public async getVMixState(): Promise<{inputs:VMixInputItem[];preview:number;program:number;isStreaming:boolean;isRecording:boolean}> {
+    this.assertConnected('vmix');
+    const response=await this.httpRequest('vmix','/api/');
+    const xml=new DOMParser().parseFromString(await response.text(),'application/xml');
+    if(xml.querySelector('parsererror')) throw new Error('XML de estado do vMix inválido.');
+    const preview=Number(xml.querySelector('preview')?.textContent||0);
+    const program=Number(xml.querySelector('active')?.textContent||0);
+    const inputs=Array.from(xml.querySelectorAll('inputs > input')).map((node,index)=>{
+      const number=Number(node.getAttribute('number')||index+1);
+      const type=(node.getAttribute('type')||'').toLowerCase();
+      const title=node.getAttribute('title')||node.textContent?.trim()||`Input ${number}`;
+      const kind:VMixInputItem['type']=type.includes('camera')?'camera':type.includes('audio')?'audio':type.includes('title')||type.includes('xaml')?'title':type.includes('desktop')?'desktop':'media';
+      return {number,name:title,type:kind,isAudioMuted:(node.getAttribute('muted')||'').toLowerCase()==='true',isActiveProgram:number===program,isActivePreview:number===preview};
     });
-
-    return { success: true, message: `Comando enviado para o vMix: ${func}` };
+    return {inputs,preview,program,isStreaming:(xml.querySelector('streaming')?.textContent||'').toLowerCase()==='true',isRecording:(xml.querySelector('recording')?.textContent||'').toLowerCase()==='true'};
   }
-
-  // COMANDOS ESPECÍFICOS DE STREAMLABS
-  public async sendStreamlabsRPC(
-    method: string,
-    resource: string,
-    args: any[] = []
-  ): Promise<{ success: boolean; message: string }> {
-    const config = this.configs.streamlabs;
-    const payload = {
-      jsonrpc: '2.0',
-      id: Date.now(),
-      method,
-      params: { resource, args },
-    };
-
-    const ws = this.activeSockets.get('streamlabs');
-    if (ws && ws.readyState === WebSocket.OPEN && !config.isSimulated) {
-      try {
-        ws.send(JSON.stringify(payload));
-      } catch {}
-    }
-
-    this.notify('actionExecuted', {
-      software: 'streamlabs',
-      action: `${resource}.${method}`,
-      details: JSON.stringify(args),
-      timestamp: new Date().toLocaleTimeString(),
-    });
-
-    return { success: true, message: `Streamlabs RPC: ${resource}.${method}` };
+  public async getStreamlabsScenes(): Promise<StreamlabsScene[]> {
+    const response=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'getScenes',params:{resource:'ScenesService'},id:`sl-scenes-${Date.now()}`});
+    const activeResponse=await this.rpc('streamlabs',{jsonrpc:'2.0',method:'activeScene',params:{resource:'ScenesService'},id:`sl-active-${Date.now()}`});
+    const activeId=String(activeResponse.result?.id||'');
+    const result=Array.isArray(response.result)?response.result:[];
+    return result.map((scene:any)=>({id:String(scene.id),name:String(scene.name),active:String(scene.id)===activeId,sources:[]}));
   }
-
-  // COMANDOS ESPECÍFICOS DE PRISM LIVE STUDIO (Compatível com OBS WebSocket v5)
-  public async sendPrismCommand(
-    requestType: string,
-    requestData: Record<string, any> = {}
-  ): Promise<{ success: boolean; message: string }> {
-    const config = this.configs.prism;
-    const payload = {
-      op: 6,
-      d: {
-        requestType,
-        requestId: `prism-${Date.now()}`,
-        requestData,
-      },
-    };
-
-    const ws = this.activeSockets.get('prism');
-    if (ws && ws.readyState === WebSocket.OPEN && !config.isSimulated) {
-      try {
-        ws.send(JSON.stringify(payload));
-      } catch {}
-    }
-
-    this.notify('actionExecuted', {
-      software: 'prism',
-      action: requestType,
-      details: JSON.stringify(requestData),
-      timestamp: new Date().toLocaleTimeString(),
-    });
-
-    return { success: true, message: `PRISM WebSocket: ${requestType}` };
+  public async getStreamerBotActions(): Promise<StreamerBotAction[]> {
+    const response=await this.rpc('streamerbot',{request:'GetActions',id:`sb-actions-${Date.now()}`});
+    if(response.status!=='ok'||!Array.isArray(response.actions)) throw new Error('Streamer.bot retornou uma lista de ações inválida.');
+    return response.actions.map((action:any)=>({id:String(action.id),name:String(action.name),group:String(action.group||''),enabled:Boolean(action.enabled)}));
   }
-
-  // COMANDOS ESPECÍFICOS DE WIRECAST
-  public async sendWirecastCommand(
-    endpoint: string,
-    body?: any
-  ): Promise<{ success: boolean; message: string }> {
-    const config = this.configs.wirecast;
-    const actionDesc = `Wirecast REST POST ${endpoint} ${body ? JSON.stringify(body) : ''}`;
-
-    if (!config.isSimulated && config.connected) {
-      try {
-        fetch(`http://${config.host}:${config.port}${endpoint}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: body ? JSON.stringify(body) : undefined,
-          mode: 'no-cors',
-        }).catch(() => {});
-      } catch {}
-    }
-
-    this.notify('actionExecuted', {
-      software: 'wirecast',
-      action: endpoint,
-      details: actionDesc,
-      timestamp: new Date().toLocaleTimeString(),
-    });
-
-    return { success: true, message: `Wirecast: ${endpoint}` };
+  public async sendVMixCommand(func:string,input?:number|string,value?:string|number):Promise<{success:boolean;message:string}>{
+    this.assertConnected('vmix');const q=new URLSearchParams({Function:func});if(input!==undefined)q.set('Input',String(input));if(value!==undefined)q.set('Value',String(value));
+    await this.httpRequest('vmix',`/api/?${q.toString()}`);this.log('vmix',func,q.toString());return{success:true,message:`vMix confirmou a requisição ${func}.`};
   }
-
-  // COMANDOS ESPECÍFICOS DE MELD STUDIO
-  public async sendMeldCommand(
-    method: string,
-    params: any = {}
-  ): Promise<{ success: boolean; message: string }> {
-    const payload = { jsonrpc: '2.0', id: Date.now(), method, params };
-    this.notify('actionExecuted', {
-      software: 'meld',
-      action: method,
-      details: JSON.stringify(params),
-      timestamp: new Date().toLocaleTimeString(),
-    });
-    return { success: true, message: `Meld Studio IPC: ${method}` };
+  public async sendStreamlabsRPC(method:string,resource:string,args:any[]=[]):Promise<{success:boolean;message:string}>{
+    const result=await this.rpc('streamlabs',{jsonrpc:'2.0',method,params:{resource,args},id:`sl-${Date.now()}`});this.log('streamlabs',`${resource}.${method}`,JSON.stringify(result));return{success:true,message:`Streamlabs confirmou ${resource}.${method}.`};
   }
-
-  // COMANDOS ESPECÍFICOS DE STREAMER.BOT
-  public async sendStreamerBotAction(
-    actionNameOrId: string,
-    args: Record<string, any> = {}
-  ): Promise<{ success: boolean; message: string }> {
-    const config = this.configs.streamerbot;
-    const payload = {
-      request: 'DoAction',
-      id: `sb-${Date.now()}`,
-      action: {
-        name: actionNameOrId,
-      },
-      args,
-    };
-
-    const ws = this.activeSockets.get('streamerbot');
-    if (ws && ws.readyState === WebSocket.OPEN && !config.isSimulated) {
-      try {
-        ws.send(JSON.stringify(payload));
-      } catch {}
-    }
-
-    this.notify('actionExecuted', {
-      software: 'streamerbot',
-      action: `DoAction: ${actionNameOrId}`,
-      details: JSON.stringify(args),
-      timestamp: new Date().toLocaleTimeString(),
-    });
-
-    return { success: true, message: `Streamer.bot: Ação "${actionNameOrId}" disparada` };
+  public async sendPrismCommand(requestType:string,requestData:Record<string,any>={}):Promise<{success:boolean;message:string}>{
+    this.assertConnected('prism');const client=this.prismClients.get('prism');if(!client)throw new Error('Cliente OBS WebSocket do PRISM indisponível.');
+    await client.call(requestType,requestData);this.log('prism',requestType,JSON.stringify(requestData));return{success:true,message:`PRISM confirmou ${requestType}.`};
+  }
+  public async sendWirecastCommand(_endpoint:string,_body?:any):Promise<{success:boolean;message:string}>{
+    throw new Error('Comandos Wirecast indisponíveis: falta uma API local oficial/documentada compatível. Nenhum comando foi simulado ou enviado.');
+  }
+  public async sendMeldCommand(method:string,...args:any[]):Promise<{success:boolean;message:string}>{
+    this.assertConnected('meld');if(!this.meldApi)throw new Error('Canal oficial QWebChannel do Meld não está pronto.');
+    const fn=this.meldApi[method];if(typeof fn!=='function')throw new Error(`Método ${method} não existe na API publicada pelo Meld Studio.`);
+    const result=fn(...args);this.log('meld',method,JSON.stringify(args));return{success:true,message:`Comando ${method} enviado pela API oficial do Meld Studio.`,result};
+  }
+  public async sendStreamerBotAction(actionNameOrId:string,args:Record<string,any>={}):Promise<{success:boolean;message:string}>{
+    const result=await this.rpc('streamerbot',{request:'DoAction',id:`sb-${Date.now()}`,action:{name:actionNameOrId},args});this.log('streamerbot',`DoAction: ${actionNameOrId}`,JSON.stringify(result));return{success:true,message:`Streamer.bot confirmou a ação "${actionNameOrId}".`};
   }
 }
-
-export const multiSoftwareService = new MultiSoftwareService();
+export const multiSoftwareService=new MultiSoftwareService();
