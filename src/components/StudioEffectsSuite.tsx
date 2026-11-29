@@ -32,14 +32,21 @@ import {
 
 interface StudioEffectsSuiteProps {
   onNotify?: (msg: string) => void;
+  onApplyEffect?: (patch: Record<string, unknown>) => Promise<void>;
 }
 
-export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify }) => {
+export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify, onApplyEffect }) => {
   const [activeTool, setActiveTool] = useState<
     'masks' | 'facetrack' | 'greenscreen' | 'inputoverlay' | 'stroke_glow' | 'dsk' | 'captions' | 'lumetric' | 'transform3d'
   >('masks');
 
   const [notification, setNotification] = useState<string | null>(null);
+
+  const applyLiveEffect = async (patch: Record<string, unknown>, successMessage: string) => {
+    if (!onApplyEffect) { triggerToast('Integração com OBS indisponível.'); return false; }
+    try { await onApplyEffect(patch); triggerToast(successMessage); return true; }
+    catch (error) { triggerToast('Não aplicado à live: ' + (error instanceof Error ? error.message : String(error))); return false; }
+  };
 
   const triggerToast = (msg: string) => {
     setNotification(msg);
@@ -181,38 +188,23 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   );
   const speechRecognitionRef = useRef<any>(null);
 
-  const handleToggleCaptions = () => {
+  const handleToggleCaptions = async () => {
     const nextState = !captionsActive;
-    setCaptionsActive(nextState);
-
     if (nextState) {
-      triggerToast('🎙️ Legendas em Tempo Real ATIVADAS com reconhecimento nativo PT-BR!');
-      // Web Speech API
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      if (SpeechRecognition) {
-        try {
-          const recognition = new SpeechRecognition();
-          recognition.lang = 'pt-BR';
-          recognition.continuous = true;
-          recognition.interimResults = true;
-          recognition.onresult = (event: any) => {
-            const transcript = Array.from(event.results)
-              .map((res: any) => res[0].transcript)
-              .join('');
-            if (transcript) setLiveCaptionText(transcript);
-          };
-          recognition.onerror = () => {};
-          recognition.start();
-          speechRecognitionRef.current = recognition;
-        } catch {
-          // Fallback simulation
-        }
-      }
+      if (!SpeechRecognition) { triggerToast('Legendas indisponíveis: este navegador não oferece Web Speech API.'); return; }
+      try {
+        await applyLiveEffect({ captionsEnabled: true, captionText: '', captionStyle }, 'Fonte de legendas criada no OBS; aguardando transcrição.');
+        const recognition = new SpeechRecognition(); recognition.lang = 'pt-BR'; recognition.continuous = true; recognition.interimResults = true;
+        recognition.onresult = (event: any) => { const transcript = Array.from(event.results).map((res: any) => res[0].transcript).join(''); if (transcript) { setLiveCaptionText(transcript); void applyLiveEffect({ captionsEnabled: true, captionText: transcript, captionStyle }, 'Legenda sincronizada na transmissão.'); } };
+        recognition.onerror = (event: any) => { setCaptionsActive(false); triggerToast('Reconhecimento de voz interrompido: ' + String(event.error || 'erro desconhecido')); };
+        recognition.start(); speechRecognitionRef.current = recognition; setCaptionsActive(true);
+      } catch (error) { triggerToast('Não foi possível iniciar legendas reais: ' + (error instanceof Error ? error.message : String(error))); }
     } else {
-      if (speechRecognitionRef.current) {
-        try { speechRecognitionRef.current.stop(); } catch {}
-      }
-      triggerToast('Legendas desativadas.');
+      if (speechRecognitionRef.current) { try { speechRecognitionRef.current.stop(); } catch {} }
+      speechRecognitionRef.current = null;
+      try { await applyLiveEffect({ captionsEnabled: false, captionText: '' }, 'Legendas removidas da transmissão.'); setCaptionsActive(false); }
+      catch (error) { triggerToast('Não foi possível remover legendas do OBS: ' + (error instanceof Error ? error.message : String(error))); }
     }
   };
 
@@ -432,7 +424,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
 
               <button
                 type="button"
-                onClick={() => triggerToast('✅ Máscara salva e sincronizada com a webcam do OBS Studio!')}
+                onClick={() => void applyLiveEffect({ requires: 'filtro de máscara de imagem no OBS e seleção explícita da fonte de webcam' }, 'Máscara aplicada pelo OBS.')}
                 className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"
               >
                 <Check className="w-4 h-4" />
@@ -926,10 +918,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                   <input
                     type="checkbox"
                     checked={dskEnabled}
-                    onChange={(e) => {
-                      setDskEnabled(e.target.checked);
-                      triggerToast(e.target.checked ? '🛡️ DSK Camada Persistente ATIVADA em todas as cenas!' : 'DSK desativado.');
-                    }}
+                    onChange={(e) => { const enabled = e.target.checked; void applyLiveEffect({ dskEnabled: enabled, dskText: dskLogoText, dskPosition, dskOpacity }, enabled ? 'Overlay DSK confirmado na cena ativa.' : 'Overlay DSK removido da cena ativa.').then(ok => { if (ok) setDskEnabled(enabled); }); }}
                     className="sr-only peer"
                   />
                   <div className="w-11 h-6 bg-slate-300 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-600"></div>
@@ -945,7 +934,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                 <input
                   type="text"
                   value={dskLogoText}
-                  onChange={(e) => setDskLogoText(e.target.value)}
+                  onChange={(e) => { const value = e.target.value; setDskLogoText(value); if (dskEnabled) void applyLiveEffect({ dskEnabled: true, dskText: value, dskPosition, dskOpacity }, 'Texto DSK atualizado na transmissão.'); }}
                   className="w-full border border-slate-300 rounded-lg p-2 text-xs"
                 />
               </div>
@@ -955,7 +944,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                   <label className="text-xs font-bold text-slate-700 block mb-1">Posição na Tela</label>
                   <select
                     value={dskPosition}
-                    onChange={(e) => setDskPosition(e.target.value as any)}
+                    onChange={(e) => { const value = e.target.value as any; setDskPosition(value); if (dskEnabled) void applyLiveEffect({ dskEnabled: true, dskText: dskLogoText, dskPosition: value, dskOpacity }, 'Posição DSK atualizada na transmissão.'); }}
                     className="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white"
                   >
                     <option value="top-right">Canto Superior Direito</option>
@@ -975,7 +964,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     min="20"
                     max="100"
                     value={dskOpacity}
-                    onChange={(e) => setDskOpacity(Number(e.target.value))}
+                    onChange={(e) => { const value = Number(e.target.value); setDskOpacity(value); if (dskEnabled) void applyLiveEffect({ dskEnabled: true, dskText: dskLogoText, dskPosition, dskOpacity: value }, 'Opacidade DSK atualizada na transmissão.'); }}
                     className="w-full accent-amber-600"
                   />
                 </div>
@@ -1041,7 +1030,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                   ].map((st) => (
                     <button
                       key={st.id}
-                      onClick={() => setCaptionStyle(st.id as any)}
+                      onClick={() => { const style = st.id as any; setCaptionStyle(style); if (captionsActive) void applyLiveEffect({ captionsEnabled: true, captionText: liveCaptionText, captionStyle: style }, 'Estilo de legenda atualizado na transmissão.'); }}
                       className={`p-2.5 rounded-xl border text-left transition ${
                         captionStyle === st.id
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
