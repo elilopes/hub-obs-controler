@@ -37,7 +37,7 @@ export class MultiSoftwareService {
     await this.waitSocket(socket);
     await new Promise<void>((resolve,reject)=>{
       const timer=window.setTimeout(()=>{socket.close();reject(new Error('Meld Studio não concluiu o handshake QWebChannel.'))},7000);
-      try{this.meldChannel=new window.QWebChannel!(socket,(channel:any)=>{window.clearTimeout(timer);this.meldApi=channel.objects?.meld;if(!this.meldApi){reject(new Error('O servidor respondeu, mas o objeto de API Meld não foi publicado.'));return;}this.sockets.set('meld',socket);socket.onclose=()=>{this.update('meld',{connected:false,connecting:false,error:'Meld Studio encerrou a conexão QWebChannel.'});};resolve();});}
+      try{const QWebChannelCtor=window.QWebChannel;if(!QWebChannelCtor)throw new Error('Cliente QWebChannel ausente.');this.meldChannel=new QWebChannelCtor(socket,(channel:any)=>{window.clearTimeout(timer);this.meldApi=channel.objects?.meld;if(!this.meldApi){reject(new Error('O servidor respondeu, mas o objeto de API Meld não foi publicado.'));return;}this.sockets.set('meld',socket);socket.onclose=()=>{this.update('meld',{connected:false,connecting:false,error:'Meld Studio encerrou a conexão QWebChannel.'});};resolve();});}
       catch(error){window.clearTimeout(timer);reject(error instanceof Error?error:new Error(String(error)));}
     });
   }
@@ -64,11 +64,7 @@ export class MultiSoftwareService {
   }
   private waitSocket(ws:WebSocket,timeoutMs=5000):Promise<void>{return new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{cleanup();reject(new Error('Tempo esgotado ao conectar WebSocket.'));},timeoutMs);const cleanup=()=>{clearTimeout(timer);ws.removeEventListener('open',onOpen);ws.removeEventListener('error',onError);};const onOpen=()=>{cleanup();resolve();};const onError=()=>{cleanup();reject(new Error('WebSocket recusou a conexão ou não está acessível.'));};ws.addEventListener('open',onOpen,{once:true});ws.addEventListener('error',onError,{once:true});});}
   private attachRpcSocket(id:BroadcastSoftwareId,ws:WebSocket){
-    ws.onmessage=(event)=>{let msg:any;try{msg=JSON.parse(String(event.data));}catch{return;}
-      const requestId=String(msg.id??msg.requestId??'');const pending=this.pending.get(requestId);
-      if(pending){window.clearTimeout(pending.timer);this.pending.delete(requestId);if(msg.error||msg.status==='error'||msg.success===false)pending.reject(new Error(msg.error?.message||msg.error||msg.message||'O programa rejeitou a solicitação.'));else pending.resolve(msg);}
-      this.notify('softwareEvent',{software:id,data:msg});
-    };
+    ws.onmessage=(event)=>{const frame=String(event.data);if(frame==='o'||frame==='h'||frame==='c')return;let messages:string[]=[];try{messages=frame.startsWith('a')?JSON.parse(frame.slice(1)):[frame];}catch{return;}for(const raw of messages){let msg:any;try{msg=JSON.parse(raw);}catch{continue;}const requestId=String(msg.id??msg.requestId??'');const pending=this.pending.get(requestId);if(pending){window.clearTimeout(pending.timer);this.pending.delete(requestId);if(msg.error||msg.status==='error'||msg.success===false)pending.reject(new Error(msg.error?.message||msg.error||msg.message||'O programa rejeitou a solicitação.'));else pending.resolve(msg);}this.notify('softwareEvent',{software:id,data:msg});}};
     ws.onclose=()=>{this.update(id,{connected:false,connecting:false,error:'WebSocket encerrado pelo programa.'});this.rejectPending(id,new Error('Conexão encerrada pelo programa.'));};
     ws.onerror=()=>this.update(id,{error:'Erro de transporte WebSocket.'});
   }
@@ -77,7 +73,7 @@ export class MultiSoftwareService {
     this.assertConnected(id);const ws=this.sockets.get(id);if(!ws||ws.readyState!==WebSocket.OPEN)throw new Error(`Canal WebSocket de ${id} não está aberto.`);
     const requestId=String(payload.id??payload.requestId??Date.now());payload.id=requestId;
     const result=new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>{this.pending.delete(requestId);reject(new Error(`Sem confirmação do ${this.configs[id].name} para a solicitação ${requestId}.`));},timeoutMs);this.pending.set(requestId,{resolve,reject,timer});});
-    ws.send(JSON.stringify(payload));return result;
+    ws.send(id==='streamlabs'?JSON.stringify([JSON.stringify(payload)]):JSON.stringify(payload));return result;
   }
   public async connectSoftware(id:BroadcastSoftwareId,host:string,port:number,tokenOrPassword?:string,_simulated=false):Promise<{success:boolean;message:string}>{
     const c=this.configs[id];this.disconnectSoftware(id);this.update(id,{host,port,passwordOrToken:tokenOrPassword,connecting:true,connected:false,isSimulated:false,error:undefined,lastPingMs:undefined});
