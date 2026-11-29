@@ -56,10 +56,10 @@ test('OAuth authorization, refresh, origin protection, audit and revocation',asy
   OAUTH_AUDIT_PATH:join(tempDir,'audit.jsonl'),OAUTH_AUDIT_ADMIN_EMAILS:'admin@example.com'
  }});
  child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
- child.stdout.on('data',v=>output+=v);child.stderr.on('data',v=>errors+=v);
+ child.stdout.on('data',v=>output+=v);child.stderr.on('data',v=>errors+=v);child.on('exit',(code,signal)=>{output+='\\nCHILD_EXIT '+code+' '+signal;});
  try{
   await waitForServer();
-  const crossSite=await fetch(base+'/api/oauth/google/start?purpose=youtube',{redirect:'manual',headers:{'sec-fetch-site':'cross-site'}});
+  let crossSite;try{crossSite=await fetch(base+'/api/oauth/google/start?purpose=youtube',{redirect:'manual',headers:{'sec-fetch-site':'cross-site'}});}catch(error){throw new Error('Cross-site request failed: '+String(error)+' cause='+String(error.cause)+' stdout='+output+' stderr='+errors);}
   assert.equal(crossSite.status,400,'cross-site OAuth initiation must be rejected');
   const invalidPurpose=await fetch(base+'/api/oauth/google/start?purpose=admin',{redirect:'manual',headers:{'sec-fetch-site':'same-origin'}});
   assert.equal(invalidPurpose.status,400,'unknown OAuth purpose must be rejected');
