@@ -139,90 +139,32 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
     setTimeout(() => setStatusNotification(null), 2500);
   };
 
-  // HANDLERS DO VMIX
-  const handleVMixCut = () => {
-    const oldProgram = vmixProgramInput;
-    setVmixProgramInput(vmixPreviewInput);
-    setVmixPreviewInput(oldProgram);
-    multiSoftwareService.sendVMixCommand('Cut');
+  const reportAction = async (action: () => Promise<{ success: boolean; message: string }>) => {
+    try { const result = await action(); setStatusNotification(result.message); }
+    catch (error) { setStatusNotification(`Falha: ${error instanceof Error ? error.message : String(error)}`); }
+    window.setTimeout(() => setStatusNotification(null), 4500);
   };
 
-  const handleVMixFade = (durationMs = 1000) => {
-    const oldProgram = vmixProgramInput;
-    setVmixProgramInput(vmixPreviewInput);
-    setVmixPreviewInput(oldProgram);
-    multiSoftwareService.sendVMixCommand('Fade', undefined, durationMs);
-  };
+  // HANDLERS DO VMIX - interface atualizada somente após resposta HTTP válida
+  const handleVMixCut = () => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Cut'); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
+  const handleVMixFade = (durationMs = 1000) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Fade', undefined, durationMs); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
+  const handleVMixQuickPlay = () => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('QuickPlay'); const old=vmixProgramInput; setVmixProgramInput(vmixPreviewInput); setVmixPreviewInput(old); return result; });
+  const handleVMixSelectInput = (num: number, target: 'preview' | 'program') => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand(target === 'preview' ? 'PreviewInput' : 'ActiveInput', num); if(target==='preview') setVmixPreviewInput(num); else setVmixProgramInput(num); return result; });
+  const handleVMixToggleOverlay = (overlayNum: number) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand(`OverlayInput${overlayNum}`, 6); setVmixOverlays(prev=>({...prev,[overlayNum]:!prev[overlayNum]})); return result; });
+  const handleVMixToggleMuteInput = (num: number) => reportAction(async () => { const result = await multiSoftwareService.sendVMixCommand('Audio', num); setVmixInputs(prev=>prev.map(inp=>inp.number===num?{...inp,isAudioMuted:!inp.isAudioMuted}:inp)); return result; });
 
-  const handleVMixQuickPlay = () => {
-    const oldProgram = vmixProgramInput;
-    setVmixProgramInput(vmixPreviewInput);
-    setVmixPreviewInput(oldProgram);
-    multiSoftwareService.sendVMixCommand('QuickPlay');
-  };
+  // Streamlabs Desktop
+  const handleSlobsSelectScene = (sceneId: string) => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('makeSceneActive','ScenesService',[sceneId]); setSlobsActiveScene(sceneId); setSlobsScenes(prev=>prev.map(s=>({...s,active:s.id===sceneId}))); return result; });
+  const handleSlobsToggleSourceVisibility = (sourceId: string) => reportAction(async () => { const result=await multiSoftwareService.sendStreamlabsRPC('setVisibility','SceneItem',[sourceId,true]); setSlobsScenes(prev=>prev.map(s=>({...s,sources:s.sources.map(src=>src.id===sourceId?{...src,visible:!src.visible}:src)}))); return result; });
 
-  const handleVMixSelectInput = (num: number, target: 'preview' | 'program') => {
-    if (target === 'preview') {
-      setVmixPreviewInput(num);
-      multiSoftwareService.sendVMixCommand('PreviewInput', num);
-    } else {
-      setVmixProgramInput(num);
-      multiSoftwareService.sendVMixCommand('ActiveInput', num);
-    }
-  };
+  // PRISM Live Studio
+  const handlePrismSelectScene = (sceneId: string, name: string) => reportAction(async () => { const result=await multiSoftwareService.sendPrismCommand('SetCurrentProgramScene',{sceneName:name}); setPrismActiveScene(sceneId); return result; });
 
-  const handleVMixToggleOverlay = (overlayNum: number) => {
-    setVmixOverlays((prev) => ({ ...prev, [overlayNum]: !prev[overlayNum] }));
-    multiSoftwareService.sendVMixCommand(`OverlayInput${overlayNum}`, 6);
-  };
+  // Wirecast
+  const handleWirecastSelectShot = (shotId: string, layer: number) => reportAction(async () => { const result=await multiSoftwareService.sendWirecastCommand(`/api/v1/layers/${layer}/shots/${shotId}/go`); setWirecastLayers(prev=>prev.map(s=>s.shotId===shotId?{...s,isActive:true}:s.layer===layer?{...s,isActive:false}:s)); return result; });
 
-  const handleVMixToggleMuteInput = (num: number) => {
-    setVmixInputs((prev) =>
-      prev.map((inp) => (inp.number === num ? { ...inp, isAudioMuted: !inp.isAudioMuted } : inp))
-    );
-    multiSoftwareService.sendVMixCommand('Audio', num);
-  };
-
-  // HANDLERS DE STREAMLABS
-  const handleSlobsSelectScene = (sceneId: string) => {
-    setSlobsActiveScene(sceneId);
-    setSlobsScenes((prev) =>
-      prev.map((s) => ({ ...s, active: s.id === sceneId }))
-    );
-    multiSoftwareService.sendStreamlabsRPC('makeSceneActive', 'ScenesService', [sceneId]);
-  };
-
-  const handleSlobsToggleSourceVisibility = (sourceId: string) => {
-    setSlobsScenes((prev) =>
-      prev.map((s) => ({
-        ...s,
-        sources: s.sources.map((src) =>
-          src.id === sourceId ? { ...src, visible: !src.visible } : src
-        ),
-      }))
-    );
-    multiSoftwareService.sendStreamlabsRPC('setVisibility', 'SceneItem', [sourceId, true]);
-  };
-
-  // HANDLERS DE PRISM
-  const handlePrismSelectScene = (sceneId: string, name: string) => {
-    setPrismActiveScene(sceneId);
-    multiSoftwareService.sendPrismCommand('SetCurrentProgramScene', { sceneName: name });
-  };
-
-  // HANDLERS DE WIRECAST
-  const handleWirecastSelectShot = (shotId: string, layer: number) => {
-    setWirecastLayers((prev) =>
-      prev.map((s) => (s.shotId === shotId ? { ...s, isActive: true } : s.layer === layer ? { ...s, isActive: false } : s))
-    );
-    multiSoftwareService.sendWirecastCommand(`/api/v1/layers/${layer}/shots/${shotId}/go`);
-  };
-
-  // HANDLERS DE STREAMER.BOT
-  const handleStreamerBotAction = (actionName: string) => {
-    multiSoftwareService.sendStreamerBotAction(actionName);
-  };
-
+  // Streamer.bot
+  const handleStreamerBotAction = (actionName: string) => reportAction(()=>multiSoftwareService.sendStreamerBotAction(actionName));
   return (
     <div className="space-y-6">
 
