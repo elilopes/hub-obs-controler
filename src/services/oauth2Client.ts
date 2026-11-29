@@ -2,7 +2,8 @@ export type OAuthProvider = 'google' | 'twitch' | 'discord';
 export interface OAuthProfile { id?: string; sub?: string; email?: string; name?: string; preferred_username?: string; login?: string; display_name?: string; username?: string; [key:string]:unknown; }
 
 async function api<T>(path:string,init:RequestInit={}):Promise<T>{
-  const response=await fetch(path,{...init,credentials:'same-origin',headers:{'content-type':'application/json',...(init.headers||{})},cache:'no-store'});
+  const headers=new Headers(init.headers);if(!headers.has('content-type'))headers.set('content-type','application/json');
+  const response=await fetch(path,{...init,credentials:'same-origin',headers,cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok) throw new Error(data.error||'Falha na comunicação com o servidor OAuth.');
   return data as T;
