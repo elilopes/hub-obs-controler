@@ -111,8 +111,48 @@ export class OBSWebSocketService {
     const result = await this.requireConnection().call('GetVirtualCamStatus');
     return result.outputActive;
   }
-  public async callVendor(vendorName: string, requestType: string, requestData?: Record<string, unknown>): Promise<unknown> {
-    return this.requireConnection().call('CallVendorRequest', { vendorName, requestType, requestData: requestData as any });
+  public async getInstalledVendorNames(): Promise<string[]> {
+    const response = await this.requireConnection().call('GetVendorNameList');
+    if (!Array.isArray(response.vendorNames)) throw new Error('OBS não retornou a lista de plugins/vendor APIs instalados.');
+    return response.vendorNames.map((name: unknown) => String(name));
+  }
+
+  public async verifyVendorInstalled(vendorName: string): Promise<boolean> {
+    const vendors = await this.getInstalledVendorNames();
+    if (!vendors.includes(vendorName)) throw new Error(`Plugin/API '${vendorName}' não está registrado no OBS. Instale/ative o plugin e reinicie o OBS.`);
+    return true;
+  }
+
+  public async callVendor(vendorName: string, requestType: string, requestData?: Record<string, unknown>): Promise<any> {
+    await this.verifyVendorInstalled(vendorName);
+    const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType, requestData: requestData as any });
+    if (response.vendorResponse && response.vendorResponse.success === false) throw new Error(String(response.vendorResponse.error || `O plugin ${vendorName} rejeitou ${requestType}.`));
+    return response.vendorResponse ?? response;
+  }
+
+  public async verifyAitumVerticalCanvas(width = 1080, height = 1920): Promise<{ version: string; width: number; height: number; streaming: boolean; recording: boolean }> {
+    const vendorName = 'aitum-vertical-canvas';
+    await this.verifyVendorInstalled(vendorName);
+    const version = await this.callVendor(vendorName, 'version');
+    if (version.success !== true || typeof version.version !== 'string') throw new Error('Aitum Vertical não confirmou a versão da API.');
+    const status = await this.callVendor(vendorName, 'status', { width, height });
+    if (status.success !== true) throw new Error(`Aitum Vertical não encontrou um canvas ${width}x${height}.`);
+    return { version: version.version, width, height, streaming: Boolean(status.streaming), recording: Boolean(status.recording) };
+  }
+
+  public async verifyMultiRtmpPlugin(): Promise<boolean> { return this.verifyVendorInstalled('obs-multi-rtmp'); }
+
+  public async getMultiRtmpOutputStatuses(): Promise<Array<{ id: string; name: string; streaming: boolean }>> {
+    const response = await this.callVendor('obs-multi-rtmp', 'GetOutputs');
+    const outputs = response.outputs ?? response.destinations;
+    if (!Array.isArray(outputs) || outputs.length === 0) throw new Error('O plugin Multi-RTMP não forneceu a lista real de saídas; estado dos destinos permanece desconhecido.');
+    return outputs.map((item: any) => {
+      const id = String(item.id ?? item.key ?? item.name ?? '');
+      const name = String(item.name ?? item.title ?? id);
+      const raw = item.streaming ?? item.outputActive ?? item.active;
+      if (!id || typeof raw !== 'boolean') throw new Error('Resposta do Multi-RTMP sem identificador ou estado booleano por saída.');
+      return { id, name, streaming: raw };
+    });
   }
 
   public async fetchScenes(): Promise<SceneItem[]> {
