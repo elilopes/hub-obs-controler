@@ -697,7 +697,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   // Restream / StreamYard (Multi-Stream em Nuvem - Plano Gratuito) State
   const [isRestreamConnected, setIsRestreamConnected] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('central_hub_restream_auth') !== 'false';
+      return false;
     } catch {
       return true;
     }
