@@ -171,7 +171,7 @@ export class OBSWebSocketService {
 
   public async callVendor(vendorName: string, requestType: string, requestData?: Record<string, unknown>): Promise<any> {
     const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType, requestData: requestData as any });
-    if (response.responseData && response.responseData.success === false) throw new Error(String(response.responseData.error || 'O plugin '+vendorName+' rejeitou '+requestType+'.'));
+    if (response.responseData && (response.responseData.success === false || (typeof response.responseData.error==='string'&&response.responseData.error.length>0))) throw new Error(String(response.responseData.error || 'O plugin '+vendorName+' rejeitou '+requestType+'.'));
     if (!response.responseData) throw new Error('OBS não retornou resposta do plugin '+vendorName+'.');
     return response.responseData;
   }
