@@ -191,7 +191,8 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
   const activeCount = destinations.filter((d) => d.status === 'streaming').length;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-6">
+      <div className="space-y-3">
       <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap gap-4 text-xs">
         <span className="font-bold text-slate-700">Verificação de plugins OBS</span>
         <span className={pluginStatus.multiRtmp==='installed'?'text-emerald-700':pluginStatus.multiRtmp==='missing'?'text-rose-700':'text-slate-500'}>Multi-RTMP: {pluginStatus.multiRtmp==='installed'?'Instalado e API respondendo':pluginStatus.multiRtmp==='missing'?'Ausente ou API incompatível':'Não verificado'}</span>
@@ -730,6 +731,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
         </div>
       )}
 
+    </div>
     </div>
   );
 };
