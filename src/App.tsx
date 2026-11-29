@@ -478,7 +478,7 @@ export default function App() {
   };
 
   const handlePTZControl = async (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => {
-    try { if(obsConfig.mode!=='direct')throw new Error('PTZ bloqueado em Simulação.');await sendPTZCommand(action==='reset'?'reset':action);setStatusMessage({text:'Câmera PTZ confirmou o comando '+action+'.',color:'#16a34a'}); }
+    try { if(obsConfig.mode!=='direct')throw new Error('PTZ bloqueado em Simulação.');await sendPTZCommand(action);if(action!=='reset'){await new Promise(resolve=>window.setTimeout(resolve,250));await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}setStatusMessage({text:'Câmera PTZ confirmou o movimento '+action+' e a parada.',color:'#16a34a'}); }
     catch(err){setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
