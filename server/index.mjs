@@ -270,7 +270,8 @@ async function handleOAuth(req,res,url) {
       const session=sessions.get(sid);
       const tokenKey=provider+':'+pending.purpose;const previous=session.tokens.get(tokenKey);
       session.tokens.set(tokenKey,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:granted.join(' '),profile,purpose:pending.purpose});
-      try { await persistSessions(); } catch(error) { if(previous) session.tokens.set(tokenKey,previous); else session.tokens.delete(tokenKey); throw error; }\n      void audit('connected',provider,pending.purpose,{scopes:granted});
+      try { await persistSessions(); } catch(error) { if(previous) session.tokens.set(tokenKey,previous); else session.tokens.delete(tokenKey); throw error; }
+      void audit('connected',provider,pending.purpose,{scopes:granted});
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});
       res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+scriptJson(provider)+',purpose:'+scriptJson(pending.purpose)+',profile:'+scriptJson(profile)+'},'+scriptJson(origin)+');window.close();</script></body></html>');
     } catch(error) { void audit('callback_error',provider,pending.purpose,{message:String(error.message).slice(0,240)});fail(error.message); }
@@ -288,7 +289,7 @@ async function handleOAuth(req,res,url) {
     const entry=session?.tokens.get(tokenKey);
     if(entry) {
       session.tokens.delete(tokenKey);
-      try { await persistSessions(); } catch(error) { session.tokens.set(tokenKey,entry); throw error; }
+      try { await persistSessions(); } catch(error) { session.tokens.set(tokenKey,entry); throw error; }\n      void audit('disconnected',provider,purpose);
       try {
         const config=providerConfig(provider);
         const revoke=provider==='google'?'https://oauth2.googleapis.com/revoke':provider==='twitch'?'https://id.twitch.tv/oauth2/revoke':'https://discord.com/api/oauth2/token/revoke';
@@ -303,7 +304,7 @@ async function handleOAuth(req,res,url) {
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url||'/', 'http://localhost');
 
-  if(url.pathname==='/api/oauth/audit'&&req.method==='GET'){const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);if(!session||!session.tokens.size)return json(res,401,{error:'Autentique uma conta OAuth para consultar auditoria.'});try{return json(res,200,{entries:await readAudit(Math.max(1,Math.min(500,Number(url.searchParams.get('limit')||100))))});}catch(error){return json(res,500,{error:'Falha ao consultar auditoria.'});}}
+  if(url.pathname==='/api/oauth/audit'&&req.method==='GET'){const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);if(!session||!session.tokens.size)return json(res,401,{error:'Autentique uma conta OAuth para consultar auditoria.'});const requested=Number(url.searchParams.get('limit')||100);const limit=Number.isFinite(requested)?Math.max(1,Math.min(500,Math.trunc(requested))):100;try{return json(res,200,{entries:await readAudit(limit)});}catch(error){return json(res,500,{error:'Falha ao consultar auditoria.'});}}
   if(url.pathname.startsWith('/api/ptz/')) { try { if(await handlePTZ(req,res,url)) return; } catch(error) { json(res,500,{confirmed:false,error:error.message});return; } }
   if(url.pathname.startsWith('/api/oauth/')) {
     try { if(await handleOAuth(req,res,url)) return; } catch(error) { json(res,500,{error:error.message});return; }
