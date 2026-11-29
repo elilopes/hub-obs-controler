@@ -204,7 +204,6 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
   const [colorGradeEnabled, setColorGradeEnabled] = useState<boolean>(false);
 
   const applyLutPreset = async (lut: typeof selectedLut) => {
-    setSelectedLut(lut);
     if (lut === 'teal_orange') {
       setLumTempKelvin(6200);
       setLumTint(-4);
@@ -227,7 +226,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       triggerToast('Preset Clean Studio selecionado; enviando filtro ao OBS...');
     }
     const applied = await applyColorGrade(lut);
-    if (applied) setColorGradeEnabled(true);
+    if (applied) { setSelectedLut(lut); setColorGradeEnabled(true); }
   };
 
   const applyInputOverlay = async (enabled: boolean, device = overlayDevice, port = inputOverlayPort) => applyLiveEffect({ inputOverlay: { enabled, device, port } }, enabled ? 'Fonte Input Overlay criada no OBS; aguardando conexão com o plugin.' : 'Input Overlay desativado nas cenas do OBS.');
