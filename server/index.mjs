@@ -19,7 +19,7 @@ function audit(event,provider,purpose='',details={}){
   const record={timestamp:new Date().toISOString(),event:events.has(event)?event:'security_event',provider:providersAllowed.has(provider)?provider:'unknown',purpose:['youtube','meet','default'].includes(purpose)?purpose:'default',details:{}};
   if(Array.isArray(details.scopes))record.details.scopes=details.scopes.map(String).filter(v=>v.length<160).slice(0,30);
   if(details.reason)record.details.reason=['access_denied','invalid_state_or_session','oauth_exchange_failed','provider_error'].includes(details.reason)?details.reason:'provider_error';
-  const operation=async()=>{await mkdir(dirname(OAUTH_AUDIT_PATH),{recursive:true});await writeFile(OAUTH_AUDIT_PATH,JSON.stringify(record)+'\n',{flag:'a',mode:0o600});};
+  const operation=async()=>{await mkdir(dirname(OAUTH_AUDIT_PATH),{recursive:true});await writeFile(OAUTH_AUDIT_PATH,JSON.stringify(record)+'\n',{flag:'a',mode:0o600});await chmod(OAUTH_AUDIT_PATH,0o600);};
   auditQueue=auditQueue.then(operation,operation).catch(error=>{console.error('OAuth audit write failed:',error.message);});
   return auditQueue;
 }
