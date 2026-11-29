@@ -177,6 +177,22 @@ export class OBSWebSocketService {
     throw new Error('Aitum Vertical não confirmou '+(expectedStreaming?'início':'parada')+' em '+timeoutMs+'ms. '+lastError);
   }
 
+  public async waitForMultiRtmpTargetStates(expected: Array<{name:string;streaming:boolean}>, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean}>> {
+    if(!expected.length) throw new Error('Nenhum destino foi informado para validação.');
+    const deadline=Date.now()+timeoutMs;let lastError='';
+    while(Date.now()<deadline) {
+      try {
+        const outputs=await this.getMultiRtmpOutputStatuses();
+        const byName=new Map(outputs.map(o=>[o.name.trim().toLowerCase(),o]));
+        const mismatch=expected.filter(item=>byName.get(item.name.trim().toLowerCase())?.streaming!==item.streaming);
+        if(!mismatch.length) return outputs;
+        lastError='Destinos sem estado esperado: '+mismatch.map(item=>item.name+'='+item.streaming).join(', ');
+      } catch(error) { lastError=error instanceof Error?error.message:String(error); }
+      await new Promise(resolve=>setTimeout(resolve,350));
+    }
+    throw new Error('Multi-RTMP não confirmou todos os destinos em '+timeoutMs+'ms. '+lastError);
+  }
+
   public async waitForMultiRtmpTargets(expectedNames: string[], expectedStreaming: boolean, timeoutMs = 12000): Promise<Array<{id:string;name:string;streaming:boolean}>> {
     if(!expectedNames.length) throw new Error('Nenhum destino foi informado para validação.');
     const deadline=Date.now()+timeoutMs;let lastError='';
