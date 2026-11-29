@@ -1,4 +1,5 @@
 import http from 'node:http';
+import dgram from 'node:dgram';
 import { randomBytes, createHash, timingSafeEqual, createCipheriv, createDecipheriv } from 'node:crypto';
 import { readFile, stat, writeFile, mkdir, rename } from 'node:fs/promises';
 import { extname, join, normalize, relative, isAbsolute, dirname } from 'node:path';
@@ -163,6 +164,51 @@ async function refreshTokenIfNeeded(provider, config, entry) {
   return entry;
 }
 
+const ptzCommands={
+  up:[0x81,0x01,0x06,0x01,0x10,0x10,0x03,0x03,0xff],
+  down:[0x81,0x01,0x06,0x01,0x10,0x10,0x03,0x0c,0xff],
+  left:[0x81,0x01,0x06,0x01,0x10,0x10,0x01,0x03,0xff],
+  right:[0x81,0x01,0x06,0x01,0x10,0x10,0x02,0x03,0xff],
+  zoom_in:[0x81,0x01,0x04,0x07,0x20,0xff],
+  zoom_out:[0x81,0x01,0x04,0x07,0x30,0xff],
+  stop:[0x81,0x01,0x06,0x01,0x00,0x00,0x03,0x03,0xff],
+  reset:[0x81,0x01,0x06,0x04,0xff],
+};
+function isPrivateIPv4(host){
+  const p=host.split('.').map(Number);
+  if(p.length!==4||p.some(n=>!Number.isInteger(n)||n<0||n>255))return false;
+  return p[0]===10||(p[0]===172&&p[1]>=16&&p[1]<=31)||(p[0]===192&&p[1]===168)||p[0]===127;
+}
+let ptzSequence=0;
+async function handlePTZ(req,res,url){
+  const match=url.pathname.match(/^\\/api\\/ptz\\/(up|down|left|right|zoom_in|zoom_out|stop|reset)$/);
+  if(!match||req.method!=='POST')return false;
+  try{
+    const origin=req.headers.origin;
+    if(!origin||new URL(origin).host!==req.headers.host)throw new Error('Origem da solicitação PTZ não autorizada.');
+    const sid=sessionId(req,res);
+    if(!sessions.has(sid))throw new Error('Sessão do Hub inválida.');
+    const host=process.env.PTZ_HOST||'';
+    const port=Number(process.env.PTZ_PORT||52381);
+    if(!isPrivateIPv4(host))throw new Error('Configure PTZ_HOST com o IPv4 privado da câmera VISCA-over-IP.');
+    if(!Number.isInteger(port)||port<1||port>65535)throw new Error('PTZ_PORT inválida.');
+    const payload=Buffer.from(ptzCommands[match[1]]);
+    const seq=(++ptzSequence)>>>0;
+    const packet=Buffer.alloc(8+payload.length);packet.writeUInt16BE(0x0100,0);packet.writeUInt16BE(payload.length,2);packet.writeUInt32BE(seq,4);payload.copy(packet,8);
+    const socket=dgram.createSocket('udp4');
+    const ack=await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{socket.close();reject(new Error('Câmera não enviou ACK VISCA dentro de 1800ms.'));},1800);
+      socket.on('error',error=>{clearTimeout(timer);socket.close();reject(error);});
+      socket.on('message',message=>{
+        const found=message.includes(0x90)&&message.some((byte,index)=>byte===0x4f&&message[index-1]===0x90)&&message.includes(0xff);
+        if(found){clearTimeout(timer);socket.close();resolve({bytes:message.length,sequence:seq});}
+      });
+      socket.send(packet,port,host,error=>{if(error){clearTimeout(timer);socket.close();reject(error);}});
+    });
+    return json(res,200,{confirmed:true,action:match[1],ack});
+  }catch(error){return json(res,502,{confirmed:false,error:error instanceof Error?error.message:String(error)});}
+}
+
 async function handleOAuth(req,res,url) {
   const match=url.pathname.match(/^\/api\/oauth\/(google|twitch|discord)\/(start|callback|status|disconnect)$/);
   if (!match) return false;
@@ -245,6 +291,7 @@ async function handleOAuth(req,res,url) {
 
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url||'/', 'http://localhost');
+  if(url.pathname.startsWith('/api/ptz/')) { try { if(await handlePTZ(req,res,url)) return; } catch(error) { json(res,500,{confirmed:false,error:error.message});return; } }
   if(url.pathname.startsWith('/api/oauth/')) {
     try { if(await handleOAuth(req,res,url)) return; } catch(error) { json(res,500,{error:error.message});return; }
   }
