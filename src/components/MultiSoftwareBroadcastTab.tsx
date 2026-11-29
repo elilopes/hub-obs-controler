@@ -169,12 +169,12 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
       {/* FEEDBACK TOAST / NOTIFICAÇÃO GLOBAL */}
       {statusNotification && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 shadow-sm animate-in fade-in">
+        <div className={`p-3 border rounded-xl text-xs font-semibold flex items-center justify-between gap-2 shadow-sm animate-in fade-in ${statusNotification.startsWith('Falha') || statusNotification.includes('indisponível') ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-current shrink-0" />
             <span>{statusNotification}</span>
           </div>
-          <span className="text-[10px] text-emerald-700 font-mono">Status OK</span>
+          <span className="text-[10px] text-current font-mono">Resposta</span>
         </div>
       )}
 
@@ -300,26 +300,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               {selectedSoftware === 'vmix' ? 'vM' : selectedSoftware === 'streamlabs' ? 'SL' : selectedSoftware === 'prism' ? 'PR' : selectedSoftware === 'wirecast' ? 'WC' : selectedSoftware === 'meld' ? 'MS' : 'SB'}
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-slate-900 text-sm">
-                  {currentConfig.name}
-                </h3>
-                <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
-                    currentConfig.connected
-                      ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                      : 'bg-slate-100 text-slate-600 border border-slate-200'
-                  }`}
-                >
-                  {currentConfig.connected ? 'Conectado Online' : 'Desconectado'}
-                </span>
-                <span className="text-[10px] text-slate-500 font-mono hidden sm:inline">
-                  Protocolo: {currentConfig.protocol.toUpperCase()}
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-500">
-                Porta padrão recomendada: <strong>{currentConfig.defaultPort}</strong> | Suporte a chamadas remotas e locais.
-              </p>
+              <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Conexão indisponível até existir uma API oficial suportada.</span>
             </div>
           </div>
 
@@ -964,10 +945,10 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
                 </div>
                 <div>
                   <h4 className="font-bold text-slate-900 text-sm">
-                    Telestream Wirecast (Camadas 1 a 5 & Shots REST API)
+                    Telestream Wirecast — API de controle não confirmada
                   </h4>
                   <span className="text-[11px] text-slate-500">
-                    Controle de shots por camada e transição AutoLive
+                    Nenhuma API local pública compatível foi identificada. Os controles foram desativados para evitar comandos fictícios.
                   </span>
                 </div>
               </div>
@@ -996,7 +977,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
             </div>
 
             <div className="space-y-2.5">
-              {[1, 2, 3, 4, 5].map((layerNum) => {
+              {wirecastLayers.length === 0 ? <p className="text-xs text-slate-500">Nenhuma camada/shot carregada de uma API real.</p> : [1, 2, 3, 4, 5].map((layerNum) => {
                 const shotsInLayer = wirecastLayers.filter((s) => s.layer === layerNum);
                 const layerTitle = shotsInLayer[0]?.layerName || `Camada ${layerNum}`;
 
