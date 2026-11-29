@@ -1,0 +1,56 @@
+import { obsService } from '../obsWebSocketService';
+
+export type DuckingConfig={voiceInput:string;musicInput:string;thresholdDb:number;duckDb:number;attackMs:number;releaseMs:number;enabled:boolean};
+export class SmartDuckingController {
+  private config:DuckingConfig|null=null;
+  private baseVolumeDb:number|null=null;
+  private ducked=false;
+  private timer:number|null=null;
+  private lastChange=0;
+  private busy=false;
+  configure(config:DuckingConfig){
+    if(!config.voiceInput.trim()||!config.musicInput.trim()||config.voiceInput===config.musicInput) throw new Error('Defina fontes distintas para voz e música.');
+    if(config.thresholdDb>0||config.thresholdDb< -80||config.duckDb>0||config.duckDb< -60) throw new Error('Parâmetros de ducking fora do intervalo.');
+    this.config=config;
+  }
+  async start(){
+    if(!this.config) throw new Error('Configure as fontes do Smart Ducking primeiro.');
+    if(!obsService.getIsConnected()) throw new Error('OBS desconectado.');
+    this.baseVolumeDb=await obsService.getInputVolume(this.config.musicInput);
+    this.ducked=false;
+    obsService.onInputVolumeMeters=this.onMeters;
+  }
+  async stop(){
+    obsService.onInputVolumeMeters=undefined;
+    if(this.timer!==null){clearTimeout(this.timer);this.timer=null;}
+    if(this.ducked&&this.baseVolumeDb!==null&&this.config&&obsService.getIsConnected()){
+      await obsService.setVolume(this.config.musicInput,this.baseVolumeDb);
+      const actual=await obsService.getInputVolume(this.config.musicInput);
+      if(Math.abs(actual-this.baseVolumeDb)>0.2) throw new Error('Não foi possível restaurar o volume original da música.');
+    }
+    this.ducked=false;this.baseVolumeDb=null;
+  }
+  private onMeters=(levels:Array<{inputName:string;peakDb:number}>)=>{
+    const config=this.config;if(!config?.enabled||this.busy||this.baseVolumeDb===null)return;
+    const voice=levels.find(level=>level.inputName===config.voiceInput);
+    if(!voice||!Number.isFinite(voice.peakDb))return;
+    const shouldDuck=voice.peakDb>=config.thresholdDb;
+    if(shouldDuck===this.ducked)return;
+    const wait=shouldDuck?config.attackMs:config.releaseMs;
+    if(this.timer!==null)clearTimeout(this.timer);
+    this.timer=window.setTimeout(()=>{void this.apply(shouldDuck);},wait);
+  };
+  private async apply(duck:boolean){
+    const config=this.config;if(!config||this.baseVolumeDb===null||this.busy)return;
+    this.busy=true;
+    try{
+      const target=duck?Math.max(-60,this.baseVolumeDb+config.duckDb):this.baseVolumeDb;
+      await obsService.setVolume(config.musicInput,target);
+      const actual=await obsService.getInputVolume(config.musicInput);
+      if(Math.abs(actual-target)>0.2)throw new Error('OBS não confirmou o ganho do Smart Ducking.');
+      this.ducked=duck;this.lastChange=Date.now();
+    }catch(error){console.error('Smart Ducking falhou; estado anterior preservado:',error);}
+    finally{this.busy=false;}
+  }
+}
+export const smartDuckingController=new SmartDuckingController();
