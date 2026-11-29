@@ -30,3 +30,17 @@ These adapters run in the browser. When the Hub and desktop application are on t
 ## Validation
 
 The code validates protocol handshakes and command responses. End-to-end verification still requires each desktop application to be installed, its remote API enabled, and a real connection test on the target machine. A successful browser build alone does not prove the application-specific command set is supported by every installed version.
+
+
+## OBS plugin verification
+
+The Hub probes the actual vendor APIs after the OBS WebSocket connection:
+
+- Aitum Vertical: vendor `aitum-vertical-canvas`, probe `version`, then `status` with width 1080 and height 1920. The plugin's public vendor API exposes status and output controls; it does not expose a `SyncCanvas` request. The Hub therefore labels this action as canvas verification and does not claim that it changed the canvas configuration.
+- Multi-RTMP: vendor `sorayuki.multi_rtmp`, probe `list_targets`. This requires a Multi-RTMP build that includes the WebSocket vendor API. The original upstream plugin without that extension will be reported as unavailable.
+
+Starting/stopping all Multi-RTMP outputs is not considered successful until a fresh `list_targets` response reports every configured enabled target in the expected state. If the plugin response omits targets or state fields, the UI preserves the previous confirmed status and reports an error.
+
+## OAuth2
+
+Google (YouTube/Meet account identity), Twitch and Discord use server-side OAuth2 Authorization Code + PKCE. See [OAUTH2_SETUP.md](OAUTH2_SETUP.md). The other provider cards remain disconnected until their server-side provider flows are configured; the interface no longer reports placeholder logins as authenticated.
