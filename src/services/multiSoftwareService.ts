@@ -13,17 +13,40 @@ export interface StreamlabsScene { id:string; name:string; active:boolean; sourc
 export interface WirecastLayerShot { layer:number; layerName:string; shotId:string; shotName:string; isActive:boolean; }
 export interface StreamerBotAction { id:string; name:string; group?:string; enabled:boolean; icon?:string; color?:string; }
 
+declare global { interface Window { QWebChannel?: new (transport: WebSocket, callback: (channel: any) => void) => any } }
 type Pending = { resolve:(value:any)=>void; reject:(reason:Error)=>void; timer:number };
 export class MultiSoftwareService {
   private sockets = new Map<BroadcastSoftwareId, WebSocket>();
   private pending = new Map<string, Pending>();
   private prismClients = new Map<BroadcastSoftwareId, OBSWebSocket>();
+  private meldApi: any = null;
+  private meldChannel: any = null;
+  private async ensureQWebChannel(): Promise<void> {
+    if (window.QWebChannel) return;
+    await new Promise<void>((resolve,reject)=>{
+      const existing=document.querySelector('script[data-meld-qwebchannel]') as HTMLScriptElement|null;
+      if(existing){existing.addEventListener('load',()=>resolve(),{once:true});existing.addEventListener('error',()=>reject(new Error('Não foi possível carregar o cliente oficial Qt QWebChannel.')),{once:true});return;}
+      const script=document.createElement('script');script.src='https://packages.streamwithmeld.com/qt6.8/qwebchannel.min.js';script.async=true;script.dataset.meldQwebchannel='true';
+      script.onload=()=>resolve();script.onerror=()=>reject(new Error('Não foi possível carregar o cliente oficial Qt QWebChannel.'));document.head.appendChild(script);
+    });
+    if(!window.QWebChannel) throw new Error('Cliente Qt QWebChannel não foi inicializado.');
+  }
+  private async connectMeld(host:string):Promise<void>{
+    await this.ensureQWebChannel();
+    const socket=new WebSocket(`ws://${host}:13376`);
+    await this.waitSocket(socket);
+    await new Promise<void>((resolve,reject)=>{
+      const timer=window.setTimeout(()=>{socket.close();reject(new Error('Meld Studio não concluiu o handshake QWebChannel.'))},7000);
+      try{this.meldChannel=new window.QWebChannel!(socket,(channel:any)=>{window.clearTimeout(timer);this.meldApi=channel.objects?.meld;if(!this.meldApi){reject(new Error('O servidor respondeu, mas o objeto de API Meld não foi publicado.'));return;}this.sockets.set('meld',socket);this.attachRpcSocket('meld',socket);resolve();});}
+      catch(error){window.clearTimeout(timer);reject(error instanceof Error?error:new Error(String(error)));}
+    });
+  }
   public configs: Record<BroadcastSoftwareId, SoftwareConnectionConfig> = {
     vmix:{id:'vmix',name:'vMix Live Production',defaultPort:8088,protocol:'http-rest',host:'localhost',port:8088,connected:false,connecting:false,isSimulated:false},
     streamlabs:{id:'streamlabs',name:'Streamlabs Desktop',defaultPort:59650,protocol:'websocket-rpc',host:'localhost',port:59650,connected:false,connecting:false,isSimulated:false},
     prism:{id:'prism',name:'PRISM Live Studio',defaultPort:4455,protocol:'obs-ws-v5',host:'localhost',port:4455,connected:false,connecting:false,isSimulated:false},
     wirecast:{id:'wirecast',name:'Telestream Wirecast',defaultPort:8080,protocol:'http-rest',host:'localhost',port:8080,connected:false,connecting:false,isSimulated:false},
-    meld:{id:'meld',name:'Meld Studio',defaultPort:8989,protocol:'json-rpc',host:'localhost',port:8989,connected:false,connecting:false,isSimulated:false},
+    meld:{id:'meld',name:'Meld Studio',defaultPort:13376,protocol:'websocket-rpc',host:'localhost',port:13376,connected:false,connecting:false,isSimulated:false},
     streamerbot:{id:'streamerbot',name:'Streamer.bot',defaultPort:8080,protocol:'json-rpc',host:'localhost',port:8080,connected:false,connecting:false,isSimulated:false},
   };
   private listeners = new Map<string,Array<(data:any)=>void>>();
@@ -66,6 +89,9 @@ export class MultiSoftwareService {
       }else if(id==='wirecast'){
         const response=await this.httpRequest(id,'/api/');const body=await response.text();
         if(!body.trim())throw new Error('A API HTTP respondeu sem documento de estado. Confirme a API de controle do Wirecast e seu endpoint.');
+      }else if(id==='meld'){
+        await this.connectMeld(host);
+        if(typeof this.meldApi.version==='undefined' && !this.meldApi.session) throw new Error('API Meld respondeu sem expor o estado da sessão.');
       }else if(id==='prism'){
         const client=new OBSWebSocket();await client.connect(`ws://${host}:${port}`,tokenOrPassword||undefined,{rpcVersion:1});
         await client.call('GetVersion');this.prismClients.set(id,client);
@@ -86,7 +112,7 @@ export class MultiSoftwareService {
       return{success:true,message:`Conexão real validada com ${c.name} (${ping} ms).`};
     }catch(error){const message=error instanceof Error?error.message:String(error);this.disconnectSoftware(id);this.update(id,{connected:false,connecting:false,isSimulated:false,error:message});return{success:false,message};}
   }
-  public disconnectSoftware(id:BroadcastSoftwareId){const ws=this.sockets.get(id);if(ws){ws.onclose=null;ws.close();this.sockets.delete(id);}const client=this.prismClients.get(id);if(client){void client.disconnect();this.prismClients.delete(id);}this.update(id,{connected:false,connecting:false,isSimulated:false,lastPingMs:undefined});}
+  public disconnectSoftware(id:BroadcastSoftwareId){const ws=this.sockets.get(id);if(ws){ws.onclose=null;ws.close();this.sockets.delete(id);}const client=this.prismClients.get(id);if(client){void client.disconnect();this.prismClients.delete(id);}if(id==='meld'){this.meldApi=null;this.meldChannel=null;}this.update(id,{connected:false,connecting:false,isSimulated:false,lastPingMs:undefined});}
   private log(id:BroadcastSoftwareId,action:string,details:string){this.notify('actionExecuted',{software:id,action,details,timestamp:new Date().toLocaleTimeString()});}
   public async sendVMixCommand(func:string,input?:number|string,value?:string|number):Promise<{success:boolean;message:string}>{
     this.assertConnected('vmix');const q=new URLSearchParams({Function:func});if(input!==undefined)q.set('Input',String(input));if(value!==undefined)q.set('Value',String(value));
@@ -104,8 +130,10 @@ export class MultiSoftwareService {
     await this.httpRequest('wirecast',endpoint,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
     this.log('wirecast',endpoint,body?JSON.stringify(body):'');return{success:true,message:`Wirecast respondeu com sucesso a ${endpoint}.`};
   }
-  public async sendMeldCommand(method:string,params:any={}):Promise<{success:boolean;message:string}>{
-    const result=await this.rpc('meld',{jsonrpc:'2.0',method,params,id:`meld-${Date.now()}`});this.log('meld',method,JSON.stringify(result));return{success:true,message:`Meld Studio confirmou ${method}.`};
+  public async sendMeldCommand(method:string,...args:any[]):Promise<{success:boolean;message:string}>{
+    this.assertConnected('meld');if(!this.meldApi)throw new Error('Canal oficial QWebChannel do Meld não está pronto.');
+    const fn=this.meldApi[method];if(typeof fn!=='function')throw new Error(`Método ${method} não existe na API publicada pelo Meld Studio.`);
+    const result=fn(...args);this.log('meld',method,JSON.stringify(args));return{success:true,message:`Comando ${method} enviado pela API oficial do Meld Studio.`,result};
   }
   public async sendStreamerBotAction(actionNameOrId:string,args:Record<string,any>={}):Promise<{success:boolean;message:string}>{
     const result=await this.rpc('streamerbot',{request:'DoAction',id:`sb-${Date.now()}`,action:{name:actionNameOrId},args});this.log('streamerbot',`DoAction: ${actionNameOrId}`,JSON.stringify(result));return{success:true,message:`Streamer.bot confirmou a ação "${actionNameOrId}".`};
