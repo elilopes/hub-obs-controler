@@ -518,10 +518,9 @@ export default function App() {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
       await obsService.verifyMultiRtmpPlugin();
       await obsService.callVendor('sorayuki.multi_rtmp','start_all');
-      const enabled = destinations.filter(d => d.enabled);
-      if (!enabled.length) throw new Error('Nenhum destino habilitado foi configurado.');
-      await obsService.waitForMultiRtmpTargets(enabled.map(d=>d.name),true);
-      setDestinations(prev=>prev.map(d=>({...d,status:d.enabled?'streaming':d.status})));
+      if (!destinations.length || !destinations.some(d=>d.enabled)) throw new Error('Nenhum destino habilitado foi configurado.');
+      await obsService.waitForMultiRtmpTargetStates(destinations.map(d=>({name:d.name,streaming:d.enabled})));
+      setDestinations(prev=>prev.map(d=>({...d,status:d.enabled?'streaming':'idle'})));
       setStatusMessage({text:'Todos os destinos habilitados foram confirmados transmitindo.',color:'#16a34a'});
     } catch(err) { setStatusMessage({text:'Falha ao confirmar destinos: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
   };
@@ -530,9 +529,8 @@ export default function App() {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
       await obsService.verifyMultiRtmpPlugin();
       await obsService.callVendor('sorayuki.multi_rtmp','stop_all');
-      const enabled = destinations.filter(d=>d.enabled);
-      if (!enabled.length) throw new Error('Nenhum destino habilitado foi configurado.');
-      await obsService.waitForMultiRtmpTargets(enabled.map(d=>d.name),false);
+      if (!destinations.length) throw new Error('Nenhum destino foi configurado.');
+      await obsService.waitForMultiRtmpTargetStates(destinations.map(d=>({name:d.name,streaming:false})));
       setDestinations(prev=>prev.map(d=>({...d,status:'idle'})));
       setStatusMessage({text:'Parada confirmada em todos os destinos retornados pelo plugin.',color:'#16a34a'});
     } catch(err) { setStatusMessage({text:'Falha ao confirmar parada: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
