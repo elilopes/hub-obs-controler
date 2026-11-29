@@ -80,6 +80,20 @@ export class OBSWebSocketService {
   public async setScene(sceneName: string): Promise<void> {
     await this.requireConnection().call('SetCurrentProgramScene', { sceneName });
   }
+  public async getCurrentScene(): Promise<string> {
+    const result = await this.requireConnection().call('GetCurrentProgramScene');
+    if (typeof result.currentProgramSceneName !== 'string' || !result.currentProgramSceneName) throw new Error('OBS não retornou a cena ativa atual.');
+    return result.currentProgramSceneName;
+  }
+  public async getVideoSettings(): Promise<{baseWidth:number;baseHeight:number;outputWidth:number;outputHeight:number;fpsNumerator:number;fpsDenominator:number}> {
+    const result = await this.requireConnection().call('GetVideoSettings');
+    return {baseWidth:result.baseWidth,baseHeight:result.baseHeight,outputWidth:result.outputWidth,outputHeight:result.outputHeight,fpsNumerator:result.fpsNumerator,fpsDenominator:result.fpsDenominator};
+  }
+  public async getCurrentSceneCollectionName(): Promise<string> {
+    const result = await this.requireConnection().call('GetSceneCollectionList');
+    if (typeof result.currentSceneCollectionName !== 'string' || !result.currentSceneCollectionName) throw new Error('OBS não retornou a coleção ativa.');
+    return result.currentSceneCollectionName;
+  }
   public async startStream(): Promise<void> { await this.requireConnection().call('StartStream'); }
   public async stopStream(): Promise<void> { await this.requireConnection().call('StopStream'); }
   public async startRecord(): Promise<void> { await this.requireConnection().call('StartRecord'); }
