@@ -1,0 +1,180 @@
+import http from 'node:http';
+import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const DIST = join(ROOT, 'dist');
+const PORT = Number(process.env.PORT || 3000);
+const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
+const sessions = new Map();
+const pendingStates = new Map();
+const providers = {
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
+    token: 'https://oauth2.googleapis.com/token',
+    profile: 'https://openidconnect.googleapis.com/v1/userinfo',
+    scopes: ['openid','email','profile','https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.force-ssl','https://www.googleapis.com/auth/meetings.space.readonly'],
+  },
+  twitch: {
+    clientId: process.env.TWITCH_CLIENT_ID,
+    clientSecret: process.env.TWITCH_CLIENT_SECRET,
+    authorize: 'https://id.twitch.tv/oauth2/authorize',
+    token: 'https://id.twitch.tv/oauth2/token',
+    profile: 'https://api.twitch.tv/helix/users',
+    scopes: ['user:read:email','channel:manage:broadcast'],
+  },
+  discord: {
+    clientId: process.env.DISCORD_CLIENT_ID,
+    clientSecret: process.env.DISCORD_CLIENT_SECRET,
+    authorize: 'https://discord.com/oauth2/authorize',
+    token: 'https://discord.com/api/oauth2/token',
+    profile: 'https://discord.com/api/users/@me',
+    scopes: ['identify','email'],
+  },
+};
+
+function json(res, status, data) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(data));
+}
+function cookieValue(req, name) {
+  const raw = req.headers.cookie || '';
+  const match = raw.split(';').map(v=>v.trim()).find(v=>v.startsWith(name+'='));
+  return match ? decodeURIComponent(match.slice(name.length+1)) : '';
+}
+function newSession(res) {
+  const id = randomBytes(32).toString('hex');
+  const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+  res.setHeader('set-cookie', 'hub_session='+id+'; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000'+secure);
+  sessions.set(id, { tokens: new Map(), createdAt: Date.now() });
+  return id;
+}
+function sessionId(req,res) {
+  let id = cookieValue(req,'hub_session');
+  if (!id || !sessions.has(id)) id = newSession(res);
+  return id;
+}
+function providerConfig(provider) {
+  const config = providers[provider];
+  if (!config || !config.clientId || !config.clientSecret) throw new Error('OAuth '+provider+' não configurado no servidor. Defina '+provider.toUpperCase()+'_CLIENT_ID e '+provider.toUpperCase()+'_CLIENT_SECRET.');
+  return config;
+}
+function callbackUrl(provider) {
+  if (!PUBLIC_URL) throw new Error('PUBLIC_URL precisa apontar para a URL HTTPS pública do Hub.');
+  return PUBLIC_URL+'/api/oauth/'+provider+'/callback';
+}
+function pkceChallenge(verifier) {
+  return createHash('sha256').update(verifier).digest('base64url');
+}
+async function readBody(req) {
+  let body=''; for await (const chunk of req) body += chunk;
+  return body ? JSON.parse(body) : {};
+}
+async function profileFor(provider, config, token) {
+  const headers = { authorization: 'Bearer '+token.access_token };
+  if (provider === 'twitch') headers['Client-Id'] = config.clientId;
+  const response = await fetch(config.profile,{headers});
+  if (!response.ok) throw new Error('O provedor OAuth recusou a validação do perfil: HTTP '+response.status);
+  const data = await response.json();
+  if (provider === 'twitch') return data.data?.[0] || null;
+  return data;
+}
+function safeEqual(a,b) {
+  const x=Buffer.from(String(a)); const y=Buffer.from(String(b));
+  return x.length===y.length && timingSafeEqual(x,y);
+}
+async function handleOAuth(req,res,url) {
+  const match=url.pathname.match(/^\/api\/oauth\/(google|twitch|discord)\/(start|callback|status|disconnect)$/);
+  if (!match) return false;
+  const [,provider,action]=match;
+  if (action==='start') {
+    try {
+      const config=providerConfig(provider);
+      const sid=sessionId(req,res);
+      const state=randomBytes(32).toString('hex');
+      const verifier=randomBytes(48).toString('base64url');
+      const purpose=url.searchParams.get('purpose') || 'default';
+      const redirectUri=callbackUrl(provider);
+      pendingStates.set(state,{provider,sid,verifier,purpose,redirectUri,createdAt:Date.now()});
+      const auth=new URL(config.authorize);
+      auth.searchParams.set('client_id',config.clientId);
+      auth.searchParams.set('redirect_uri',redirectUri);
+      auth.searchParams.set('response_type','code');
+      auth.searchParams.set('scope',config.scopes.join(' '));
+      auth.searchParams.set('state',state);
+      auth.searchParams.set('code_challenge',pkceChallenge(verifier));
+      auth.searchParams.set('code_challenge_method','S256');
+      if(provider==='google') auth.searchParams.set('access_type','offline');
+      if(provider==='google') auth.searchParams.set('prompt','consent');
+      if(provider==='discord') auth.searchParams.set('integration_type','0');
+      res.writeHead(302,{location:auth.toString(),'cache-control':'no-store'});res.end();return true;
+    } catch(error) { json(res,400,{error:error.message});return true; }
+  }
+  if (action==='callback') {
+    const state=url.searchParams.get('state')||'';
+    const pending=pendingStates.get(state);
+    pendingStates.delete(state);
+    const sid=cookieValue(req,'hub_session');
+    const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : '';
+    const fail=(message)=>{res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><title>OAuth falhou</title><p>Autenticação não concluída: '+String(message).replace(/[<>]/g,'')+'</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+JSON.stringify(provider)+',error:'+JSON.stringify(String(message))+'},'+JSON.stringify(origin)+');</script>');};
+    if(!pending||pending.provider!==provider||!safeEqual(pending.sid,sid)||Date.now()-pending.createdAt>10*60*1000) return fail('State OAuth inválido, expirado ou sessão divergente.');
+    if(url.searchParams.has('error')) return fail(url.searchParams.get('error_description')||url.searchParams.get('error'));
+    try {
+      const config=providerConfig(provider);
+      const form=new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,grant_type:'authorization_code',code:url.searchParams.get('code')||'',redirect_uri:pending.redirectUri,code_verifier:pending.verifier});
+      const tokenResponse=await fetch(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});
+      const token=await tokenResponse.json();
+      if(!tokenResponse.ok||!token.access_token) throw new Error(token.error_description||token.message||'Falha na troca do authorization code.');
+      const profile=await profileFor(provider,config,token);
+      if(!profile) throw new Error('O provedor não retornou uma identidade autenticada.');
+      const session=sessions.get(sid);
+      session.tokens.set(provider,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:token.scope||config.scopes.join(' '),profile,purpose:pending.purpose});
+      res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});
+      res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+JSON.stringify(provider)+',purpose:'+JSON.stringify(pending.purpose)+',profile:'+JSON.stringify(profile)+'},'+JSON.stringify(origin)+');window.close();</script></body></html>');
+    } catch(error) { fail(error.message); }
+    return true;
+  }
+  const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);
+  if(action==='status'&&req.method==='GET') {
+    const entry=session?.tokens.get(provider);
+    if(!entry) return json(res,200,{connected:false,provider});
+    if(entry.expiresAt<Date.now()&&!entry.refreshToken) {session.tokens.delete(provider);return json(res,200,{connected:false,provider});}
+    return json(res,200,{connected:true,provider,profile:entry.profile,expiresAt:entry.expiresAt,scope:entry.scope,purpose:entry.purpose});
+  }
+  if(action==='disconnect'&&req.method==='POST') {
+    const entry=session?.tokens.get(provider);
+    if(entry) {
+      try {
+        const config=providerConfig(provider);
+        const revoke=provider==='google'?'https://oauth2.googleapis.com/revoke':provider==='twitch'?'https://id.twitch.tv/oauth2/revoke':'https://discord.com/api/oauth2/token/revoke';
+        await fetch(revoke,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:entry.accessToken,client_id:config.clientId,client_secret:config.clientSecret})});
+      } catch {}
+      session.tokens.delete(provider);
+    }
+    return json(res,200,{connected:false,provider});
+  }
+  return false;
+}
+
+const server=http.createServer(async(req,res)=>{
+  const url=new URL(req.url||'/', 'http://localhost');
+  if(url.pathname.startsWith('/api/oauth/')) {
+    try { if(await handleOAuth(req,res,url)) return; } catch(error) { json(res,500,{error:error.message});return; }
+  }
+  if(url.pathname.startsWith('/api/')) return json(res,404,{error:'API endpoint não encontrado.'});
+  try {
+    let pathname=decodeURIComponent(url.pathname);
+    let file=normalize(join(DIST,pathname));
+    if(!file.startsWith(DIST)) throw new Error('Invalid path');
+    try { const info=await stat(file);if(info.isDirectory())file=join(file,'index.html'); }
+    catch { file=join(DIST,'index.html'); }
+    const data=await readFile(file);
+    const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.json':'application/json'};
+    res.writeHead(200,{'content-type':types[extname(file)]||'application/octet-stream','x-content-type-options':'nosniff'});res.end(data);
+  } catch { res.writeHead(404);res.end('Not found'); }
+});
+server.listen(PORT,'0.0.0.0',()=>console.log('Hub server listening on '+PORT));
