@@ -155,6 +155,8 @@ export default function App() {
   const [activeProfile, setActiveProfile] = useState<StudioProfile>(() => ProfileManager.getActiveProfile());
 
   // Status Message Feedback
+  const [studioVisualEffects, setStudioVisualEffects] = useState<Record<string, unknown>>({ type: 'studio', confetti: false, snow: false, fireworks: false, disco: false, applause: false, dskEnabled: false, captionsEnabled: false });
+
   const [statusMessage, setStatusMessage] = useState<{ text: string; color: string }>({
     text: 'OBS desconectado — conecte ao serviço para habilitar comandos reais.',
     color: '#d97706',
@@ -536,6 +538,29 @@ export default function App() {
   const handlePTZControl = async (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset' | 'focus_auto') => {
     try { if(obsConfig.mode!=='direct')throw new Error('PTZ bloqueado em Simulação.');await sendPTZCommand(action);if(action!=='reset'&&action!=='focus_auto'){await new Promise(resolve=>window.setTimeout(resolve,250));await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}setStatusMessage({text:action==='focus_auto'?'Autofoco confirmado pela câmera PTZ.':action==='reset'?'Posição Home confirmada pela câmera PTZ.':'Câmera PTZ confirmou o movimento '+action+' e a parada.',color:'#16a34a'}); }
     catch(err){if(action!=='reset'&&action!=='focus_auto'){try{await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}catch(stopError){reportHubError(stopError,'PTZ · parada de emergência','O comando principal falhou e a parada de emergência também não foi confirmada. Interrompa o controle e verifique a câmera.');}}setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
+  };
+
+  const handleApplyVisualEffect = async (patch: Record<string, unknown>): Promise<void> => {
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
+      const unsupported = String(patch.requires || '');
+      if (unsupported) throw new Error('Este efeito requer integração específica ainda não disponível: ' + unsupported + '. Nenhuma simulação foi aplicada.');
+      const next = { ...studioVisualEffects, ...patch, type: 'studio' };
+      const sceneName = await obsService.getCurrentScene();
+      const url = new URL('/obs-effects.html', window.location.origin);
+      url.searchParams.set('payload', JSON.stringify(next));
+      await obsAdapter.addBrowserSource(sceneName, 'Hub - Efeitos Visuais', url.toString(), 1920, 1080);
+      const actual = await obsService.getInputSettings('Hub - Efeitos Visuais');
+      if (actual.inputKind !== 'browser_source' || actual.inputSettings?.url !== url.toString()) throw new Error('OBS não confirmou a configuração do compositor visual.');
+      const items = await obsService.getSceneItems(sceneName);
+      if (!items.some(item => item.sourceName === 'Hub - Efeitos Visuais' && item.sceneItemEnabled)) throw new Error('A fonte de efeitos não está visível na cena ativa.');
+      setStudioVisualEffects(next);
+      setStatusMessage({ text: 'Efeito visual aplicado e confirmado na Browser Source da cena ' + sceneName + '.', color: '#16a34a' });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setStatusMessage({ text: 'Efeito não aplicado à transmissão: ' + message, color: '#dc2626' });
+      throw err;
+    }
   };
 
   const handleUpdateTicker = async (text: string, isBlinking: boolean, color: string, speed: string, badge?: string, textEffect?: string, boxEffect?: string) => {
@@ -945,6 +970,7 @@ export default function App() {
           {activeTab === 'scripts' && (
             <ScriptsAutomationsTab
               onTriggerScriptSim={handleTriggerScriptSim}
+              onApplyVisualEffect={handleApplyVisualEffect}
               isStreaming={stats.isStreaming}
             />
           )}

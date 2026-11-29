@@ -28,11 +28,13 @@ import { StudioEffectsSuite } from './StudioEffectsSuite';
 
 interface ScriptsAutomationsTabProps {
   onTriggerScriptSim: (scriptId: string, name: string) => void;
+  onApplyVisualEffect: (patch: Record<string, unknown>) => Promise<void>;
   isStreaming?: boolean;
 }
 
 export const ScriptsAutomationsTab: React.FC<ScriptsAutomationsTabProps> = ({
   onTriggerScriptSim,
+  onApplyVisualEffect,
   isStreaming = false,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'visual' | 'automacao' | 'audio' | 'interatividade'>('all');
@@ -49,12 +51,10 @@ export const ScriptsAutomationsTab: React.FC<ScriptsAutomationsTabProps> = ({
     applaud: false,
   });
 
-  const toggleLiveFx = (fx: keyof typeof liveFxState) => {
-    setLiveFxState(prev => {
-      const next = { ...prev, [fx]: !prev[fx] };
-      onTriggerScriptSim('live_fx', `Efeito de Live Ativado: ${fx} -> ${next[fx] ? 'Ligado' : 'Desligado'}`);
-      return next;
-    });
+  const toggleLiveFx = async (fx: keyof typeof liveFxState) => {
+    const enabled = !liveFxState[fx];
+    try { await onApplyVisualEffect({ [fx === 'applaud' ? 'applause' : fx]: enabled }); setLiveFxState(prev => ({ ...prev, [fx]: enabled })); }
+    catch (error) { onTriggerScriptSim('live_fx_error', error instanceof Error ? error.message : String(error)); }
   };
 
   const scriptsData: PopularScriptItem[] = [
@@ -696,7 +696,7 @@ Perspective = 800.0`,
         )}
       </div>
 
-      <StudioEffectsSuite onNotify={(msg) => onTriggerScriptSim('fx', msg)} />
+      <StudioEffectsSuite onNotify={(msg) => onTriggerScriptSim('fx', msg)} onApplyEffect={onApplyVisualEffect} />
 
       {/* Filter and Search Bar */}
       <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">

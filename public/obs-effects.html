@@ -1,42 +1,21 @@
-<!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hub OBS Effects Renderer</title>
-<style>
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hub OBS Live Effects</title><style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:Arial,Helvetica,sans-serif}
-#root{position:absolute;inset:0;display:flex;align-items:flex-end;padding:34px 54px}
-.ticker{width:100%;min-height:76px;display:flex;align-items:center;gap:22px;padding:16px 26px;border-radius:12px;background:rgba(8,13,27,.94);color:#fff;overflow:hidden;border:2px solid rgba(148,163,184,.55);box-shadow:0 8px 28px #0008}
-.badge{flex:none;padding:9px 14px;border-radius:6px;background:#dc2626;color:#fff;font-size:24px;font-weight:900;text-transform:uppercase}
-.track{min-width:0;flex:1;overflow:hidden;white-space:nowrap;font-size:34px;font-weight:900}
-.message{display:inline-block;white-space:nowrap}
-.neon{ text-shadow:0 0 7px currentColor,0 0 18px currentColor,0 0 30px currentColor}
-.gradient_gold{background:linear-gradient(90deg,#fff7c2,#facc15,#b45309);color:transparent;background-clip:text}
-.impact_news{text-transform:uppercase;letter-spacing:.08em;text-shadow:2px 2px #000}
-.cyber_glitch{text-shadow:3px 0 #00eaff,-3px 0 #ff176b}
-.shadow_3d{text-shadow:2px 2px #111,4px 4px #000}
-.strobe{animation:strobe .35s steps(2,start) infinite}
-@keyframes strobe{50%{opacity:.08}}
-@keyframes marquee{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
-.slow{animation:marquee 22s linear infinite}.medium{animation:marquee 14s linear infinite}.fast{animation:marquee 7s linear infinite}
-.breaking_news{background:linear-gradient(110deg,#991b1b,#111827);border-color:#ef4444}
-.cyberpunk{background:linear-gradient(110deg,#071827,#321044);border:2px solid #22d3ee;box-shadow:0 0 22px #06b6d4}
-.frosted_glass{background:rgba(20,30,48,.68);backdrop-filter:blur(18px);border:1px solid #ffffff88}
-.gamer_rgb{border:3px solid transparent;background:linear-gradient(#080d1b,#080d1b) padding-box,linear-gradient(90deg,#f05,#f90,#ff0,#0f8,#0af,#a0f,#f05) border-box;background-size:auto,300% 300%;animation:rgb 4s linear infinite}
-@keyframes rgb{to{background-position:0,300% 50%}}
-.floating_pill{border-radius:999px;background:rgba(15,23,42,.9);border:1px solid #94a3b8}
-.hazard_stripes{background:repeating-linear-gradient(135deg,#111827 0 16px,#ca8a04 16px 32px)}
-.vip_gold{background:linear-gradient(110deg,#29200a,#111827);border:2px solid #eab308;box-shadow:0 0 20px #eab30866}
-.minimal_dark{background:#080d1b;border:1px solid #64748b}
-.empty{display:none}
-</style>
-</head>
-<body><main id="root"></main>
-<script>
-(()=>{const root=document.getElementById('root');let data={};try{data=JSON.parse(new URLSearchParams(location.search).get('payload')||'{}')}catch(e){root.textContent='';return}
-if(data.type!=='ticker'||(!data.text&&!data.badge)){root.remove();return}
-const box=document.createElement('section');box.className='ticker '+(data.boxEffect||'minimal_dark');box.style.color=data.color||'#fff';
-if(data.badge){const badge=document.createElement('strong');badge.className='badge';badge.textContent=data.badge;box.appendChild(badge)}
-const track=document.createElement('div');track.className='track';const message=document.createElement('span');message.className='message '+(data.textEffect||'none')+(data.blinking?' strobe':'');message.textContent=data.text||'';message.style.color=data.color||'#fff';message.classList.add(['slow','medium','fast'].includes(data.speed)?data.speed:'medium');track.appendChild(message);box.appendChild(track);root.appendChild(box);
-})();
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#dsk{position:absolute;z-index:4;max-width:70%;padding:14px 20px;border-radius:10px;background:#080d1be8;border:1px solid #ffffff55;color:#fff;font-weight:900;font-size:28px;letter-spacing:.03em;text-shadow:0 2px 5px #000;box-shadow:0 6px 24px #0006}
+.top-left{top:3%;left:3%}.top-right{top:3%;right:3%}.bottom-left{bottom:4%;left:3%}.bottom-right{bottom:4%;right:3%}
+#captions{position:absolute;z-index:5;bottom:7%;left:10%;right:10%;text-align:center;color:#fff;font-size:34px;font-weight:900;line-height:1.25;text-shadow:0 2px 8px #000;padding:14px 20px;border-radius:12px}
+.classic_cc{background:#000;color:#fff;font-family:monospace}.karaoke_gamer{background:#000b;color:#fde047;border:1px solid #eab30888}.minimalist{background:#1119;color:#fff}.cyberpunk{background:#180b2ddd;color:#67e8f9;border:1px solid #22d3ee;box-shadow:0 0 22px #06b6d4}.hidden{display:none}
+</style></head><body><canvas id="fx"></canvas><div id="dsk" class="hidden"></div><div id="captions" class="hidden"></div><script>
+(()=>{'use strict';let p={};try{p=JSON.parse(new URLSearchParams(location.search).get('payload')||'{}')}catch(e){return}
+const dsk=document.getElementById('dsk'),cap=document.getElementById('captions');
+if(p.dskEnabled&&p.dskText){dsk.textContent=p.dskText;dsk.className=String(p.dskPosition||'top-right');dsk.style.opacity=String(Math.max(0,Math.min(100,Number(p.dskOpacity??90)))/100)}
+if(p.captionsEnabled&&p.captionText){cap.textContent=p.captionText;cap.className=String(p.captionStyle||'karaoke_gamer')}
+const canvas=document.getElementById('fx'),ctx=canvas.getContext('2d');let w=0,h=0,items=[],last=0;
+function resize(){const dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}addEventListener('resize',resize);resize();const rand=(a,b)=>a+Math.random()*(b-a);
+function seed(){items=[];const count=p.confetti?150:p.snow?110:p.applause?28:0;for(let i=0;i<count;i++)items.push({x:rand(0,w),y:rand(0,h),vx:rand(-1.5,1.5),vy:rand(1,4),s:rand(3,9),r:rand(0,6),emoji:p.applause?'👏':null,color:'hsl('+Math.floor(rand(0,360))+' 90% 60%)'})}seed();
+function frame(t){ctx.clearRect(0,0,w,h);
+if(p.disco){const hue=(t/18)%360;ctx.fillStyle='hsla('+hue+',100%,60%,.10)';ctx.fillRect(0,0,w,h);ctx.save();ctx.translate(w/2,h/2);for(let i=0;i<8;i++){ctx.rotate(Math.PI/4);ctx.fillStyle='hsla('+((hue+i*45)%360)+',100%,60%,.12)';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-w*.08,-h);ctx.lineTo(w*.08,-h);ctx.closePath();ctx.fill()}ctx.restore()}
+if(p.confetti||p.snow||p.applause){for(const a of items){a.x+=a.vx;a.y+=a.vy;a.r+=.025;if(a.y>h+30){a.y=-20;a.x=rand(0,w)}if(a.x<-20)a.x=w+10;if(a.x>w+20)a.x=-10;if(a.emoji){ctx.font=(24+a.s*2)+'px sans-serif';ctx.fillText(a.emoji,a.x,a.y)}else if(p.snow){ctx.fillStyle='rgba(255,255,255,.85)';ctx.beginPath();ctx.arc(a.x,a.y,a.s,0,Math.PI*2);ctx.fill()}else{ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.r);ctx.fillStyle=a.color;ctx.fillRect(-a.s/2,-a.s/2,a.s,a.s*1.8);ctx.restore()}}}
+if(p.fireworks){if(t-last>700){last=t;const x=rand(w*.15,w*.85),y=rand(h*.12,h*.62),color='hsl('+rand(0,360)+' 100% 65%)';for(let i=0;i<52;i++){const a=i/52*Math.PI*2;items.push({x,y,vx:Math.cos(a)*rand(1,5),vy:Math.sin(a)*rand(1,5),s:rand(2,7),life:1,color,burst:true})}}for(let i=items.length-1;i>=0;i--){const a=items[i];if(!a.burst)continue;a.x+=a.vx;a.y+=a.vy;a.vx*=.985;a.vy*=.985;a.life-=.012;ctx.globalAlpha=Math.max(0,a.life);ctx.fillStyle=a.color;ctx.beginPath();ctx.arc(a.x,a.y,a.s,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;if(a.life<=0)items.splice(i,1)}}
+requestAnimationFrame(frame)}requestAnimationFrame(frame)})();
 </script></body></html>
