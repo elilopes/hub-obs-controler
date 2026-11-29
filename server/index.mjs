@@ -10,6 +10,7 @@ const DIST = join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || process.argv[2] || 3000);
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
 const OAUTH_STORE_PATH = process.env.OAUTH_STORE_PATH || join(ROOT,'data','oauth-sessions.enc');
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const sessions = new Map();
 const OAUTH_AUDIT_PATH=process.env.OAUTH_AUDIT_PATH||join(ROOT,'data','oauth-audit.jsonl');
 let auditQueue=Promise.resolve();
@@ -90,7 +91,11 @@ async function loadSessions() {
   const decipher=createDecipheriv('aes-256-gcm',encryptionKey(),Buffer.from(envelope.iv,'base64'));
   decipher.setAuthTag(Buffer.from(envelope.tag,'base64'));
   const plain=Buffer.concat([decipher.update(Buffer.from(envelope.data,'base64')),decipher.final()]).toString('utf8');
-  for(const [id,session] of JSON.parse(plain)) sessions.set(id,{createdAt:session.createdAt,tokens:new Map(session.tokens)});
+  const now=Date.now();
+  for(const [id,session] of JSON.parse(plain)) {
+    if(!/^[a-f0-9]{64}$/.test(id)||!Number.isFinite(session.createdAt)||now-session.createdAt>SESSION_TTL_MS) continue;
+    sessions.set(id,{createdAt:session.createdAt,tokens:new Map(session.tokens)});
+  }
 }
 
 function json(res, status, data) {
@@ -110,10 +115,32 @@ function newSession(res) {
   void persistSessions().catch(error=>console.error('OAuth session persistence failed:',error.message));
   return id;
 }
+function getSession(id) {
+  if(!/^[a-f0-9]{64}$/.test(String(id||''))) return null;
+  const session=sessions.get(id);
+  if(!session) return null;
+  if(!Number.isFinite(session.createdAt)||Date.now()-session.createdAt>SESSION_TTL_MS) {
+    sessions.delete(id);
+    void persistSessions().catch(error=>console.error('OAuth session cleanup failed:',error.message));
+    return null;
+  }
+  return session;
+}
 function sessionId(req,res) {
   let id = cookieValue(req,'hub_session');
-  if (!id || !sessions.has(id)) id = newSession(res);
+  if (!getSession(id)) id = newSession(res);
   return id;
+}
+function sameOriginRequest(req) {
+  try {
+    const origin=req.headers.origin;
+    const expected=PUBLIC_URL?new URL(PUBLIC_URL).origin:new URL('http://'+req.headers.host).origin;
+    return !!origin&&new URL(origin).origin===expected;
+  } catch { return false; }
+}
+function validPurpose(provider,purpose) {
+  if(provider==='google') return ['default','youtube','meet'].includes(purpose);
+  return purpose==='default';
 }
 function providerConfig(provider) {
   const config = providers[provider];
@@ -173,15 +200,13 @@ async function refreshTokenIfNeeded(provider, config, entry) {
   const response=await fetch(config.token,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form});
   const data=await response.json();
   if(!response.ok||!data.access_token) return null;
-  entry.accessToken=data.access_token;
-  entry.refreshToken=data.refresh_token||entry.refreshToken;
-  entry.expiresAt=Date.now()+Number(data.expires_in||3600)*1000;
   const refreshedScopes=grantedScopeList(data.scope||entry.scope);
   const missing=requiredScopes(provider,entry.purpose).filter(scope=>!hasGrantedScope(refreshedScopes,scope));
   if(missing.length) return null;
-  entry.scope=refreshedScopes.join(' ');
-  entry.profile=await profileFor(provider,config,{access_token:entry.accessToken});
-  return entry;
+  const refreshed={...entry,accessToken:data.access_token,refreshToken:data.refresh_token||entry.refreshToken,expiresAt:Date.now()+Number(data.expires_in||3600)*1000,scope:refreshedScopes.join(' ')};
+  try { refreshed.profile=await profileFor(provider,config,{access_token:refreshed.accessToken}); }
+  catch { return null; }
+  return refreshed;
 }
 
 const ptzCommands={
@@ -248,6 +273,8 @@ async function handleOAuth(req,res,url) {
       const state=randomBytes(32).toString('hex');
       const verifier=randomBytes(48).toString('base64url');
       const purpose=url.searchParams.get('purpose') || 'default';
+      if(!validPurpose(provider,purpose)) throw new Error('Finalidade OAuth inválida para o provedor solicitado.');
+      if(req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin') throw new Error('Iniciação OAuth de origem cruzada bloqueada.');
       const redirectUri=callbackUrl(provider);
       pendingStates.set(state,{provider,sid,verifier,purpose,redirectUri,createdAt:Date.now()});
       const auth=new URL(config.authorize);
@@ -283,7 +310,8 @@ async function handleOAuth(req,res,url) {
       if(missing.length) throw new Error('O provedor não concedeu todos os escopos exigidos: '+missing.join(', '));
       const profile=await profileFor(provider,config,token);
       if(!profile) throw new Error('O provedor não retornou uma identidade autenticada.');
-      const session=sessions.get(sid);
+      const session=getSession(sid);
+      if(!session) throw new Error('Sessão OAuth expirada. Inicie a conexão novamente.');
       const tokenKey=provider+':'+pending.purpose;const previous=session.tokens.get(tokenKey);
       session.tokens.set(tokenKey,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:granted.join(' '),profile,purpose:pending.purpose});
       try { await persistSessions(); } catch(error) { if(previous) session.tokens.set(tokenKey,previous); else session.tokens.delete(tokenKey); throw error; }
@@ -293,15 +321,18 @@ async function handleOAuth(req,res,url) {
     } catch(error) { await audit('callback_error',provider,pending.purpose,{reason:'oauth_exchange_failed'});fail(error.message); }
     return true;
   }
-  const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);const purpose=url.searchParams.get('purpose')||'default';const tokenKey=provider+':'+purpose;
+  const sid=cookieValue(req,'hub_session');const session=getSession(sid);const purpose=url.searchParams.get('purpose')||'default';
+  if(!validPurpose(provider,purpose)) return json(res,400,{error:'Finalidade OAuth inválida para o provedor solicitado.'});
+  const tokenKey=provider+':'+purpose;
   if(action==='status'&&req.method==='GET') {
     let entry=session?.tokens.get(tokenKey);
-    if(!entry) return json(res,200,{connected:false,provider});
+    if(!entry) return json(res,200,{connected:false,provider,purpose});
     try { const oldExpiry=entry.expiresAt; entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry); if(entry&&entry.expiresAt!==oldExpiry) await persistSessions(); } catch { entry=null; }
-    if(!entry) { session?.tokens.delete(tokenKey); return json(res,200,{connected:false,provider,purpose}); }
+    if(!entry) { session?.tokens.delete(tokenKey); if(session) await persistSessions(); return json(res,200,{connected:false,provider,purpose}); }
     return json(res,200,{connected:true,provider,profile:entry.profile,expiresAt:entry.expiresAt,scope:entry.scope,purpose:entry.purpose});
   }
   if(action==='disconnect'&&req.method==='POST') {
+    if(!sameOriginRequest(req)) return json(res,403,{error:'Solicitação de desconexão de origem não autorizada.'});
     const entry=session?.tokens.get(tokenKey);
     if(entry) {
       session.tokens.delete(tokenKey);
@@ -322,7 +353,7 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url||'/', 'http://localhost');
 
   if(url.pathname==='/api/oauth/audit'&&req.method==='GET'){
-    const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);
+    const sid=cookieValue(req,'hub_session');const session=getSession(sid);
     if(!isAuditAdmin(session))return json(res,403,{error:'Acesso restrito: configure OAUTH_AUDIT_ADMIN_EMAILS e conecte uma conta administradora.'});
     const requested=Number(url.searchParams.get('limit')||100);const limit=Number.isFinite(requested)&&Number.isInteger(requested)?Math.max(1,Math.min(500,requested)):100;
     try{return json(res,200,{entries:await readAudit(limit)});}catch(error){return json(res,500,{error:'Falha ao consultar auditoria.'});}
@@ -345,4 +376,11 @@ const server=http.createServer(async(req,res)=>{
   } catch { res.writeHead(404);res.end('Not found'); }
 });
 await loadSessions();
+const cleanupTimer=setInterval(()=>{
+  const now=Date.now();let changed=false;
+  for(const [id,session] of sessions) if(!Number.isFinite(session.createdAt)||now-session.createdAt>SESSION_TTL_MS){sessions.delete(id);changed=true;}
+  for(const [state,pending] of pendingStates) if(now-pending.createdAt>10*60*1000) pendingStates.delete(state);
+  if(changed) void persistSessions().catch(error=>console.error('OAuth session cleanup failed:',error.message));
+},60*1000);
+cleanupTimer.unref();
 server.listen(PORT,'0.0.0.0',()=>console.log('Hub server listening on '+PORT));

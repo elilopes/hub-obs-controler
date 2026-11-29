@@ -50,7 +50,7 @@ The Node server serves dist/ and handles OAuth routes on the same origin in prod
 
 - Random OAuth state and PKCE S256 verifier/challenge.
 - State is bound to the initiating server session and expires after 10 minutes.
-- HttpOnly, SameSite=Lax session cookie; Secure in production.
+- HttpOnly, SameSite=Lax session cookie; Secure in production. Server-side sessions have a fixed 30-day lifetime, expired sessions are pruned, and OAuth start requests reject cross-site Fetch Metadata.
 - Authorization code exchange and client secret usage occur server-side.
 - Provider identity is fetched before a login is marked connected.
 - Access tokens are held only by the server and are not returned to the browser.

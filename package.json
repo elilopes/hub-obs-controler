@@ -9,7 +9,8 @@
     "lint": "tsc --noEmit",
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "start": "node server/index.mjs",
-    "dev:oauth": "node --env-file=.env server/index.mjs 3001"
+    "dev:oauth": "node --env-file=.env server/index.mjs 3001",
+    "test": "node --test"
   },
   "dependencies": {
     "lucide-react": "^1.16.0",
