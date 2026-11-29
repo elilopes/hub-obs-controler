@@ -538,7 +538,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => multiSoftwareService.sendVMixCommand('Merge', undefined, 1200)}
+                onClick={() => reportAction(() => multiSoftwareService.sendVMixCommand('Merge', undefined, 1200))}
                 className="h-16 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs uppercase border border-indigo-200 active:scale-95 transition flex flex-col items-center justify-center gap-1 cursor-pointer"
               >
                 <span>MERGE</span>
@@ -988,7 +988,7 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => multiSoftwareService.sendWirecastCommand('/api/v1/transitions/go')}
+                  onClick={() => reportAction(() => multiSoftwareService.sendWirecastCommand('/api/v1/transitions/go'))}
                   className="px-4 py-1.5 rounded-lg text-xs font-black bg-purple-600 hover:bg-purple-700 text-white uppercase shadow-xs transition cursor-pointer"
                 >
                   GO ➔
@@ -1045,29 +1045,25 @@ export const MultiSoftwareBroadcastTab: React.FC = () => {
               </div>
               <div>
                 <h4 className="font-bold text-slate-900 text-sm">
-                  Meld Studio (Porta 8989 IPC & Video Tracks)
+                  Meld Studio (QWebChannel · Porta 13376)
                 </h4>
                 <span className="text-[11px] text-slate-500">
-                  Gerenciamento de trilhas de iluminação, câmeras virtuais e áudio paramétrico
+                  Controle nativo de cenas, streaming, gravação, camadas e áudio pela API WebChannel oficial
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {[
-                { name: 'Preset de Iluminação: Estúdio Quente 3200K', action: 'setLightingWarm' },
-                { name: 'Preset de Iluminação: Luz do Dia 5600K', action: 'setLightingDaylight' },
-                { name: 'Redução de Ruído de IA no Microfone', action: 'toggleNoiseReduction' },
-              ].map((item, idx) => (
+              {[{ name: 'Alternar transmissão', action: 'toggleStream', args: [] }, { name: 'Alternar gravação', action: 'toggleRecord', args: [] }, { name: 'Capturar screenshot', action: 'sendCommand', args: ['meld.screenshot'] }].map((item, idx) => (
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => multiSoftwareService.sendMeldCommand(item.action)}
+                  onClick={() => reportAction(() => multiSoftwareService.sendMeldCommand(item.action, ...(item.args || [])))}
                   className="p-4 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-left transition cursor-pointer space-y-1"
                 >
                   <Wand2 className="w-4 h-4 text-rose-600 mb-1" />
                   <h5 className="font-bold text-xs text-slate-800">{item.name}</h5>
-                  <span className="text-[10px] text-slate-500">Disparo via JSON-RPC</span>
+                  <span className="text-[10px] text-slate-500">Chamada da API QWebChannel</span>
                 </button>
               ))}
             </div>
