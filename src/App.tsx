@@ -369,7 +369,7 @@ export default function App() {
     finally{setSceneSourcesLoading(false);}
   };
   const handleToggleSceneSource=async(source:OBSSceneSource)=>{
-    try{if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');const next=!source.sceneItemEnabled;await obsService.setSceneItemEnabled(currentScene,source.sceneItemId,next);const items=await obsService.getSceneItems(currentScene);setSceneSources(items);setStatusMessage({text:'OBS confirmou fonte '+source.sourceName+' '+(next?'visível':'oculta')+'.',color:'#16a34a'});}
+    try{if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');const next=!source.sceneItemEnabled;const command=await commandBus.execute({adapter:studioAdapterRegistry.require('obs'),operation:'source-visibility:'+currentScene+':'+source.sceneItemId,execute:()=>obsAdapter.setSceneItemVisibility(currentScene,source.sceneItemId,next),verify:async()=>{const items=await obsService.getSceneItems(currentScene);const item=items.find(entry=>entry.sceneItemId===source.sceneItemId);if(!item||item.sceneItemEnabled!==next)throw new Error('Visibilidade não confirmada.');return items;}});setSceneSources(command.data);setStatusMessage({text:'OBS confirmou fonte '+source.sourceName+' '+(next?'visível':'oculta')+'.',color:'#16a34a'});}
     catch(error){setStatusMessage({text:'Falha ao alterar fonte OBS: '+(error instanceof Error?error.message:String(error)),color:'#dc2626'});}
   };
 
