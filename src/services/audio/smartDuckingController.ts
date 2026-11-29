@@ -44,7 +44,7 @@ export class SmartDuckingController {
     const config=this.config;if(!config||this.baseVolumeDb===null||this.busy)return;
     this.busy=true;
     try{
-      const target=duck?Math.max(-60,this.baseVolumeDb+config.duckDb):this.baseVolumeDb;
+      const target=duck?Math.max(-100,this.baseVolumeDb+config.duckDb):this.baseVolumeDb;
       await obsService.setVolume(config.musicInput,target);
       const actual=await obsService.getInputVolume(config.musicInput);
       if(Math.abs(actual-target)>0.2)throw new Error('OBS não confirmou o ganho do Smart Ducking.');
