@@ -163,7 +163,7 @@ export class MultiSoftwareService {
   }
   public async sendPrismCommand(requestType:string,requestData:Record<string,any>={}):Promise<{success:boolean;message:string}>{
     this.assertConnected('prism');const client=this.prismClients.get('prism');if(!client)throw new Error('Cliente OBS WebSocket do PRISM indisponível.');
-    await client.call(requestType,requestData);this.log('prism',requestType,JSON.stringify(requestData));return{success:true,message:`PRISM confirmou ${requestType}.`};
+    await client.call(requestType as any,requestData);this.log('prism',requestType,JSON.stringify(requestData));return{success:true,message:`PRISM confirmou ${requestType}.`};
   }
   public async sendWirecastCommand(_endpoint:string,_body?:any):Promise<{success:boolean;message:string}>{
     throw new Error('Comandos Wirecast indisponíveis: falta uma API local oficial/documentada compatível. Nenhum comando foi simulado ou enviado.');
@@ -173,7 +173,7 @@ export class MultiSoftwareService {
     const fn=this.meldApi[method];if(typeof fn!=='function')throw new Error('Método '+method+' não existe na API publicada pelo Meld Studio.');
     if(fn.length<=args.length)throw new Error('A API QWebChannel deste método não declara callback de confirmação. Comando não enviado para evitar sucesso fictício.');
     const result=await new Promise((resolve,reject)=>{const timer=window.setTimeout(()=>reject(new Error('Meld Studio não confirmou o comando '+method+'.')),7000);fn(...args,(response:any)=>{window.clearTimeout(timer);if(response?.success===false||response?.error)reject(new Error(response.error||'Meld Studio rejeitou '+method+'.'));else resolve(response);});});
-    this.log('meld',method,JSON.stringify(args));return{success:true,message:'Meld Studio confirmou o comando '+method+'.',result};
+    this.log('meld',method,JSON.stringify(args));return{success:true,message:'Meld Studio confirmou o comando '+method+'.'};
   }
   public async sendStreamerBotAction(actionNameOrId:string,args:Record<string,any>={}):Promise<{success:boolean;message:string}>{
     const available=await this.getStreamerBotActions();if(!available.some(a=>a.id===actionNameOrId||a.name===actionNameOrId))throw new Error("Ação '"+actionNameOrId+"' não existe na lista atual do Streamer.bot.");const result=await this.rpc('streamerbot',{request:'DoAction',id:'sb-'+Date.now(),action:{name:actionNameOrId},args});if(result.status!=='ok')throw new Error(result.error||'Streamer.bot não confirmou a execução da ação.');this.log('streamerbot','DoAction: '+actionNameOrId,JSON.stringify(result));return{success:true,message:'Streamer.bot confirmou a ação "'+actionNameOrId+'".'};
