@@ -171,17 +171,23 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (!SpeechRecognition) { triggerToast('Legendas indisponíveis: este navegador não oferece Web Speech API.'); return; }
       try {
-        await applyLiveEffect({ captionsEnabled: true, captionText: '', captionStyle }, 'Fonte de legendas criada no OBS; aguardando transcrição.');
+        const applied = await applyLiveEffect({ captionsEnabled: true, captionText: '', captionStyle }, 'Fonte de legendas criada no OBS; aguardando transcrição.');
+        if (!applied) return;
         const recognition = new SpeechRecognition(); recognition.lang = 'pt-BR'; recognition.continuous = true; recognition.interimResults = false;
-        recognition.onresult = (event: any) => { const transcript = event.results[event.results.length - 1]?.[0]?.transcript?.trim() || ''; if (transcript) { setLiveCaptionText(transcript); void applyLiveEffect({ captionsEnabled: true, captionText: transcript, captionStyle }, 'Legenda sincronizada na transmissão.'); } };
-        recognition.onerror = (event: any) => { setCaptionsActive(false); triggerToast('Reconhecimento de voz interrompido: ' + String(event.error || 'erro desconhecido')); };
+        recognition.onresult = (event: any) => {
+          const transcript = event.results[event.results.length - 1]?.[0]?.transcript?.trim() || '';
+          if (transcript) void applyLiveEffect({ captionsEnabled: true, captionText: transcript, captionStyle }, 'Legenda sincronizada na transmissão.').then(ok => { if (ok) setLiveCaptionText(transcript); });
+        };
+        recognition.onerror = (event: any) => { setCaptionsActive(false); speechRecognitionRef.current = null; triggerToast('Reconhecimento de voz interrompido: ' + String(event.error || 'erro desconhecido')); };
         recognition.start(); speechRecognitionRef.current = recognition; setCaptionsActive(true);
       } catch (error) { triggerToast('Não foi possível iniciar legendas reais: ' + (error instanceof Error ? error.message : String(error))); }
     } else {
-      if (speechRecognitionRef.current) { try { speechRecognitionRef.current.stop(); } catch {} }
-      speechRecognitionRef.current = null;
-      try { await applyLiveEffect({ captionsEnabled: false, captionText: '' }, 'Legendas removidas da transmissão.'); setCaptionsActive(false); }
-      catch (error) { triggerToast('Não foi possível remover legendas do OBS: ' + (error instanceof Error ? error.message : String(error))); }
+      try {
+        const applied = await applyLiveEffect({ captionsEnabled: false, captionText: '' }, 'Legendas removidas da transmissão.');
+        if (!applied) return;
+        if (speechRecognitionRef.current) { try { speechRecognitionRef.current.stop(); } catch {} }
+        speechRecognitionRef.current = null; setCaptionsActive(false); setLiveCaptionText('');
+      } catch (error) { triggerToast('Não foi possível remover legendas do OBS: ' + (error instanceof Error ? error.message : String(error))); }
     }
   };
 
@@ -1126,7 +1132,7 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
                   ].map((st) => (
                     <button
                       key={st.id}
-                      onClick={() => { const style = st.id as any; setCaptionStyle(style); if (captionsActive) void applyLiveEffect({ captionsEnabled: true, captionText: liveCaptionText, captionStyle: style }, 'Estilo de legenda atualizado na transmissão.'); }}
+                      onClick={() => { const style = st.id as any; if (captionsActive) void applyLiveEffect({ captionsEnabled: true, captionText: liveCaptionText, captionStyle: style }, 'Estilo de legenda atualizado na transmissão.').then(ok => { if (ok) setCaptionStyle(style); }); else setCaptionStyle(style); }}
                       className={`p-2.5 rounded-xl border text-left transition ${
                         captionStyle === st.id
                           ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
