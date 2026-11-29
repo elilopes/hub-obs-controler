@@ -725,7 +725,7 @@ export default function App() {
       
       {obsConfig.mode === 'simulation' && (
         <div className="bg-amber-100 border-b border-amber-300 px-4 py-2 text-center text-xs font-black tracking-widest text-amber-900">
-          SIMULAÇÃO — nenhum comando será enviado ao OBS ou a serviços externos
+          SIMULAÇÃO — comandos reais do OBS e de programas externos estão bloqueados
         </div>
       )}
       {/* Top Header */}
@@ -817,7 +817,7 @@ export default function App() {
         {/* Tab Content Panels */}
         <div className="animate-in fade-in duration-200">
           {activeTab === 'multisoftware' && (
-            <MultiSoftwareBroadcastTab />
+            <MultiSoftwareBroadcastTab simulationMode={obsConfig.mode === 'simulation'} />
           )}
 
           {activeTab === 'master' && (
