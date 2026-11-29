@@ -17,7 +17,7 @@ const providers = {
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
     token: 'https://oauth2.googleapis.com/token',
     profile: 'https://openidconnect.googleapis.com/v1/userinfo',
-    scopes: ['openid','email','profile','https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.force-ssl','https://www.googleapis.com/auth/meetings.space.readonly'],
+    scopes: ['openid','email','profile','https://www.googleapis.com/auth/youtube.readonly','https://www.googleapis.com/auth/youtube.force-ssl','https://www.googleapis.com/auth/meetings.space.readonly','https://www.googleapis.com/auth/meetings.space.created'],
   },
   twitch: {
     clientId: process.env.TWITCH_CLIENT_ID,
@@ -148,29 +148,29 @@ async function handleOAuth(req,res,url) {
       const profile=await profileFor(provider,config,token);
       if(!profile) throw new Error('O provedor não retornou uma identidade autenticada.');
       const session=sessions.get(sid);
-      session.tokens.set(provider,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:token.scope||config.scopes.join(' '),profile,purpose:pending.purpose});
+      session.tokens.set(provider+':'+pending.purpose,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:token.scope||config.scopes.join(' '),profile,purpose:pending.purpose});
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});
       res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+scriptJson(provider)+',purpose:'+scriptJson(pending.purpose)+',profile:'+scriptJson(profile)+'},'+scriptJson(origin)+');window.close();</script></body></html>');
     } catch(error) { fail(error.message); }
     return true;
   }
-  const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);
+  const sid=cookieValue(req,'hub_session');const session=sessions.get(sid);const purpose=url.searchParams.get('purpose')||'default';const tokenKey=provider+':'+purpose;
   if(action==='status'&&req.method==='GET') {
-    let entry=session?.tokens.get(provider);
+    let entry=session?.tokens.get(tokenKey);
     if(!entry) return json(res,200,{connected:false,provider});
     try { entry=await refreshTokenIfNeeded(provider,providerConfig(provider),entry); } catch { entry=null; }
-    if(!entry) { session?.tokens.delete(provider); return json(res,200,{connected:false,provider}); }
+    if(!entry) { session?.tokens.delete(tokenKey); return json(res,200,{connected:false,provider,purpose}); }
     return json(res,200,{connected:true,provider,profile:entry.profile,expiresAt:entry.expiresAt,scope:entry.scope,purpose:entry.purpose});
   }
   if(action==='disconnect'&&req.method==='POST') {
-    const entry=session?.tokens.get(provider);
+    const entry=session?.tokens.get(tokenKey);
     if(entry) {
       try {
         const config=providerConfig(provider);
         const revoke=provider==='google'?'https://oauth2.googleapis.com/revoke':provider==='twitch'?'https://id.twitch.tv/oauth2/revoke':'https://discord.com/api/oauth2/token/revoke';
         await fetch(revoke,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:entry.accessToken,client_id:config.clientId,client_secret:config.clientSecret})});
       } catch {}
-      session.tokens.delete(provider);
+      session.tokens.delete(tokenKey);
     }
     return json(res,200,{connected:false,provider});
   }
