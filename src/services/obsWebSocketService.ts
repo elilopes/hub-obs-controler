@@ -453,19 +453,36 @@ export class OBSWebSocketService {
     await this.requireConnection().call('SetSourceFilterEnabled',{sourceName,filterName,filterEnabled});
   }
   public async createBrowserSource(sceneName:string,sourceName:string,url:string,width=1920,height=1080):Promise<void>{
+    if(!sceneName.trim()||!sourceName.trim())throw new Error('Cena e nome da Browser Source são obrigatórios.');
     if(!/^https:\/\//i.test(url)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(url))throw new Error('A URL da fonte Browser precisa usar HTTPS (HTTP só é permitido em localhost).');
+    if(!Number.isFinite(width)||!Number.isFinite(height)||width<1||height<1)throw new Error('Dimensões inválidas para a Browser Source.');
     const client=this.requireConnection();
     const list=await client.call('GetInputList');
     const exists=Array.isArray(list.inputs)&&list.inputs.some((input:any)=>input.inputName===sourceName);
     if(exists){
       const current=await client.call('GetInputSettings',{inputName:sourceName});
       if(current.inputKind!=='browser_source')throw new Error('Já existe uma fonte com esse nome, mas ela não é Browser Source.');
-      if(current.inputSettings?.url!==url||current.inputSettings?.width!==width||current.inputSettings?.height!==height)await client.call('SetInputSettings',{inputName:sourceName,inputSettings:{url,width,height,shutdown:true},overlay:true});
+      if(current.inputSettings?.url!==url||current.inputSettings?.width!==width||current.inputSettings?.height!==height){
+        await client.call('SetInputSettings',{inputName:sourceName,inputSettings:{url,width,height,shutdown:true},overlay:true});
+      }
       const sceneItems=await client.call('GetSceneItemList',{sceneName});
-      if(!sceneItems.sceneItems.some((item:any)=>item.sourceName===sourceName))await client.call('CreateSceneItem',{sceneName,sourceName,sceneItemEnabled:true});
+      let item=Array.isArray(sceneItems.sceneItems)?sceneItems.sceneItems.find((entry:any)=>entry.sourceName===sourceName):undefined;
+      if(!item){
+        const created=await client.call('CreateSceneItem',{sceneName,sourceName,sceneItemEnabled:true});
+        item={sceneItemId:created.sceneItemId,sceneItemEnabled:true,sourceName};
+      }else if(!item.sceneItemEnabled){
+        await client.call('SetSceneItemEnabled',{sceneName,sceneItemId:item.sceneItemId,sceneItemEnabled:true});
+      }
     }else{
       await client.call('CreateInput',{sceneName,inputName:sourceName,inputKind:'browser_source',inputSettings:{url,width,height,shutdown:true},sceneItemEnabled:true});
     }
+    const [actual,items]=await Promise.all([
+      client.call('GetInputSettings',{inputName:sourceName}),
+      client.call('GetSceneItemList',{sceneName})
+    ]);
+    if(actual.inputKind!=='browser_source'||actual.inputSettings?.url!==url||actual.inputSettings?.width!==width||actual.inputSettings?.height!==height)throw new Error('OBS não confirmou URL e dimensões da Browser Source '+sourceName+'.');
+    const visible=Array.isArray(items.sceneItems)&&items.sceneItems.find((entry:any)=>entry.sourceName===sourceName);
+    if(!visible||!visible.sceneItemEnabled)throw new Error('Browser Source '+sourceName+' não está visível na cena '+sceneName+'.');
   }
   public async setInputMute(inputName: string, inputMuted: boolean): Promise<boolean> {
     await this.requireConnection().call('SetInputMute', { inputName, inputMuted });
