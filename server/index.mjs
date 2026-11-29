@@ -212,7 +212,7 @@ async function handlePTZ(req,res,url){
       socket.send(packet,port,host,error=>{if(error){clearTimeout(timer);socket.close();reject(error);}});
     });
     return json(res,200,{confirmed:true,action:match[1],ack});
-  }catch(error){return json(res,502,{confirmed:false,error:error instanceof Error?error.message:String(error)});}
+  }catch(error){const message=error instanceof Error?error.message:String(error);const status=/não autorizada|não está autorizada|PTZ bloqueado|sessão do Hub inválida/i.test(message)?403:502;return json(res,status,{confirmed:false,error:message});}
 }
 
 async function handleOAuth(req,res,url) {
