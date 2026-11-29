@@ -111,23 +111,21 @@ export class OBSWebSocketService {
     const result = await this.requireConnection().call('GetVirtualCamStatus');
     return result.outputActive;
   }
-  public async getInstalledVendorNames(): Promise<string[]> {
-    const response = await this.requireConnection().call('GetVendorNameList');
-    if (!Array.isArray(response.vendorNames)) throw new Error('OBS não retornou a lista de plugins/vendor APIs instalados.');
-    return response.vendorNames.map((name: unknown) => String(name));
-  }
-
   public async verifyVendorInstalled(vendorName: string): Promise<boolean> {
-    const vendors = await this.getInstalledVendorNames();
-    if (!vendors.includes(vendorName)) throw new Error(`Plugin/API '${vendorName}' não está registrado no OBS. Instale/ative o plugin e reinicie o OBS.`);
+    const probe = vendorName === 'aitum-vertical-canvas' ? 'version' : vendorName === 'sorayuki.multi_rtmp' ? 'list_targets' : '';
+    if (!probe) throw new Error('Não existe rotina de descoberta validada para o plugin '+vendorName+'.');
+    const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType: probe, requestData: {} });
+    const data = response.vendorResponse;
+    if (!data || data.success === false) throw new Error('Plugin/API '+vendorName+' não respondeu ao teste '+probe+'. Instale a versão compatível e reinicie o OBS.');
+    if (vendorName === 'sorayuki.multi_rtmp' && !Array.isArray(data.targets)) throw new Error('Multi-RTMP respondeu, mas não retornou a lista de destinos. A API compatível não está disponível.');
     return true;
   }
 
   public async callVendor(vendorName: string, requestType: string, requestData?: Record<string, unknown>): Promise<any> {
-    await this.verifyVendorInstalled(vendorName);
     const response = await this.requireConnection().call('CallVendorRequest', { vendorName, requestType, requestData: requestData as any });
-    if (response.vendorResponse && response.vendorResponse.success === false) throw new Error(String(response.vendorResponse.error || `O plugin ${vendorName} rejeitou ${requestType}.`));
-    return response.vendorResponse ?? response;
+    if (response.vendorResponse && response.vendorResponse.success === false) throw new Error(String(response.vendorResponse.error || 'O plugin '+vendorName+' rejeitou '+requestType+'.'));
+    if (!response.vendorResponse) throw new Error('OBS não retornou resposta do plugin '+vendorName+'.');
+    return response.vendorResponse;
   }
 
   public async verifyAitumVerticalCanvas(width = 1080, height = 1920): Promise<{ version: string; width: number; height: number; streaming: boolean; recording: boolean }> {
