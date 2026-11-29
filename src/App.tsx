@@ -56,6 +56,7 @@ import {
   OBSConnectionConfig, 
   StreamStats, 
   SceneItem, 
+  OBSSceneSource,
   RTMPDestination, 
   CrossStreamCopyPayload,
   AutomationRule,
@@ -84,6 +85,7 @@ import {
 } from 'lucide-react';
 import { obsService } from './services/obsWebSocketService';
 import { ProfileManager } from './services/profileManager';
+import { OBSSceneSourcesTab } from './components/OBSSceneSourcesTab';
 import { obsAdapter } from './services/communication/obsAdapter';
 import { commandBus } from './services/communication/commandBus';
 import { studioAdapterRegistry } from './services/communication/adapterRegistry';
@@ -128,7 +130,7 @@ export default function App() {
   const currentLabels = t[lang];
   // Navigation
   const [activeTab, setActiveTab] = useState<
-    'master' | 'multisoftware' | 'quality' | 'screen_recorder' | 'scripts' | 'media' | 'ticker' | 'vdo' | 'multirtmp' | 'switcher' | 'logins' | 'manual'
+    'master' | 'multisoftware' | 'quality' | 'screen_recorder' | 'scripts' | 'media' | 'ticker' | 'vdo' | 'multirtmp' | 'switcher' | 'sources' | 'logins' | 'manual'
   >('master');
 
   // Modals
@@ -186,6 +188,8 @@ export default function App() {
   // Scenes
   const [scenes, setScenes] = useState<SceneItem[]>([]);
   const [currentScene, setCurrentScene] = useState('');
+  const [sceneSources,setSceneSources]=useState<OBSSceneSource[]>([]);
+  const [sceneSourcesLoading,setSceneSourcesLoading]=useState(false);
 
   // PTZ Virtual Camera state
   const [ptzState, setPtzState] = useState({ panX: 0, panY: 0, zoom: 1.0 });
@@ -263,6 +267,7 @@ export default function App() {
           aitum: pluginChecks[1].status === 'fulfilled' ? 'installed' : 'missing',
         });
         if(pluginChecks[1].status==='fulfilled')setAitumStreaming(pluginChecks[1].value.streaming);
+        try { const scene=await obsService.getCurrentScene();setSceneSources(await obsService.getSceneItems(scene)); } catch(sourceError){console.warn('Fontes OBS ainda não disponíveis:',sourceError);}
         if(pluginChecks[0].status==='fulfilled'){
           try {
             const outputs=await obsService.getMultiRtmpOutputStatuses();
@@ -321,6 +326,7 @@ export default function App() {
 
     obsService.onSceneChange = (sceneName) => {
       setCurrentScene(sceneName);
+      void obsService.getSceneItems(sceneName).then(setSceneSources).catch(error=>console.warn('Não foi possível atualizar fontes da cena:',error));
       setScenes((prev) =>
         prev.map((s) => ({ ...s, active: s.name === sceneName }))
       );
@@ -357,6 +363,16 @@ export default function App() {
   useEffect(()=>{eventAutomationService.setRules(rules);if(obsConfig.connected&&obsConfig.mode==='direct')eventAutomationService.start();else eventAutomationService.stop();return()=>eventAutomationService.stop();},[rules,obsConfig.connected,obsConfig.mode]);
 
   // Actions
+  const handleRefreshSceneSources=async()=>{
+    try{if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');setSceneSourcesLoading(true);const scene=await obsService.getCurrentScene();const items=await obsService.getSceneItems(scene);setCurrentScene(scene);setSceneSources(items);}
+    catch(error){setStatusMessage({text:'Falha ao consultar fontes OBS: '+(error instanceof Error?error.message:String(error)),color:'#dc2626'});}
+    finally{setSceneSourcesLoading(false);}
+  };
+  const handleToggleSceneSource=async(source:OBSSceneSource)=>{
+    try{if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('OBS desconectado.');const next=!source.sceneItemEnabled;await obsService.setSceneItemEnabled(currentScene,source.sceneItemId,next);const items=await obsService.getSceneItems(currentScene);setSceneSources(items);setStatusMessage({text:'OBS confirmou fonte '+source.sourceName+' '+(next?'visível':'oculta')+'.',color:'#16a34a'});}
+    catch(error){setStatusMessage({text:'Falha ao alterar fonte OBS: '+(error instanceof Error?error.message:String(error)),color:'#dc2626'});}
+  };
+
   const handleToggleStream = async () => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('Conecte ao OBS em modo Direct. Demonstração não executa transmissões reais.');
@@ -753,6 +769,7 @@ export default function App() {
     { id: 'vdo', label: 'VDO.Ninja Room', icon: <Users className="w-4 h-4" /> },
     { id: 'multirtmp', label: 'Multi-RTMP & Aitum', icon: <Radio className="w-4 h-4" /> },
     { id: 'switcher', label: 'Automações & Regras', icon: <Workflow className="w-4 h-4" /> },
+    { id: 'sources', label: 'Fontes OBS', icon: <Layers className="w-4 h-4" /> },
     { id: 'logins', label: 'Logins & APIs', icon: <Key className="w-4 h-4" /> },
     { id: 'manual', label: 'Manual Técnico', icon: <BookOpen className="w-4 h-4" /> },
   ] as const;
@@ -993,6 +1010,10 @@ export default function App() {
               streamKeyLabel={streamKeyLabel}
               onExecuteCrossCopy={handleExecuteCrossStreamCopy}
             />
+          )}
+
+          {activeTab === 'sources' && (
+            <OBSSceneSourcesTab sceneName={currentScene} sources={sceneSources} connected={obsConfig.connected&&obsConfig.mode==='direct'} loading={sceneSourcesLoading} onRefresh={handleRefreshSceneSources} onToggle={handleToggleSceneSource} />
           )}
 
           {activeTab === 'switcher' && (
