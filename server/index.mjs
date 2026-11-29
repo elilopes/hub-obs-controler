@@ -37,6 +37,7 @@ const providers = {
   },
 };
 
+function scriptJson(value) { return JSON.stringify(value).replace(/</g, '\\u003c'); }
 function json(res, status, data) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(data));
@@ -112,7 +113,7 @@ async function handleOAuth(req,res,url) {
       if(provider==='google') auth.searchParams.set('prompt','consent');
       if(provider==='discord') auth.searchParams.set('integration_type','0');
       res.writeHead(302,{location:auth.toString(),'cache-control':'no-store'});res.end();return true;
-    } catch(error) { json(res,400,{error:error.message});return true; }
+    } catch(error) { const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : ''; res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+scriptJson(provider)+',error:'+scriptJson(error.message)+'},'+scriptJson(origin)+');window.close();</script>');return true; }
   }
   if (action==='callback') {
     const state=url.searchParams.get('state')||'';
@@ -120,7 +121,7 @@ async function handleOAuth(req,res,url) {
     pendingStates.delete(state);
     const sid=cookieValue(req,'hub_session');
     const origin=PUBLIC_URL ? new URL(PUBLIC_URL).origin : '';
-    const fail=(message)=>{res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><title>OAuth falhou</title><p>Autenticação não concluída: '+String(message).replace(/[<>]/g,'')+'</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+JSON.stringify(provider)+',error:'+JSON.stringify(String(message))+'},'+JSON.stringify(origin)+');</script>');};
+    const fail=(message)=>{res.writeHead(400,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});res.end('<!doctype html><title>OAuth falhou</title><p>Autenticação não concluída: '+String(message).replace(/[<>]/g,'')+'</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:false,provider:'+scriptJson(provider)+',error:'+scriptJson(String(message))+'},'+scriptJson(origin)+');</script>');};
     if(!pending||pending.provider!==provider||!safeEqual(pending.sid,sid)||Date.now()-pending.createdAt>10*60*1000) return fail('State OAuth inválido, expirado ou sessão divergente.');
     if(url.searchParams.has('error')) return fail(url.searchParams.get('error_description')||url.searchParams.get('error'));
     try {
@@ -134,7 +135,7 @@ async function handleOAuth(req,res,url) {
       const session=sessions.get(sid);
       session.tokens.set(provider,{accessToken:token.access_token,refreshToken:token.refresh_token||null,expiresAt:Date.now()+Number(token.expires_in||3600)*1000,scope:token.scope||config.scopes.join(' '),profile,purpose:pending.purpose});
       res.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store','content-security-policy':"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'"});
-      res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+JSON.stringify(provider)+',purpose:'+JSON.stringify(pending.purpose)+',profile:'+JSON.stringify(profile)+'},'+JSON.stringify(origin)+');window.close();</script></body></html>');
+      res.end('<!doctype html><html><head><meta charset="utf-8"><title>Conta conectada</title></head><body><p>Conta autenticada e validada pelo provedor. Esta janela será fechada.</p><script>if(window.opener)window.opener.postMessage({type:"hub-oauth-result",success:true,provider:'+scriptJson(provider)+',purpose:'+scriptJson(pending.purpose)+',profile:'+scriptJson(profile)+'},'+scriptJson(origin)+');window.close();</script></body></html>');
     } catch(error) { fail(error.message); }
     return true;
   }
