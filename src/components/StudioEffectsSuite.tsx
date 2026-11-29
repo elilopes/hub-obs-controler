@@ -328,7 +328,7 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
     { id: 'stroke_glow', label: 'Stroke Glow Shadow', icon: <Sun className="w-4 h-4" /> },
     { id: 'dsk', label: 'Downstream Keyer (DSK)', icon: <Layers className="w-4 h-4" /> },
     { id: 'captions', label: 'Legendas em Tempo Real', icon: <MessageSquare className="w-4 h-4" /> },
-    { id: 'lumetric', label: 'Lumetric Corrector (LUTs)', icon: <Palette className="w-4 h-4" /> },
+    { id: 'lumetric', label: 'Lumetric Corrector (Color Grade)', icon: <Palette className="w-4 h-4" /> },
     { id: 'transform3d', label: 'Transformações 3D', icon: <Box className="w-4 h-4" /> },
   ] as const;
 
@@ -1154,10 +1154,10 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
             <div className="p-4 bg-purple-50/50 rounded-xl border border-purple-200 space-y-3">
               <h4 className="font-bold text-xs uppercase tracking-wider text-purple-900 flex items-center gap-2">
                 <Palette className="w-4 h-4 text-purple-600" />
-                Lumetric Corrector (Correção de Cor & LUTs Estilo Premiere Pro)
+                Lumetric Corrector (Correção de Cor & Presets Cinematográficos)
               </h4>
               <p className="text-xs text-slate-600">
-                Script de correção de cor profissional para ajustar exposição, contraste, temperatura e aplicar filtros de cor cinematográficos (LUTs) com facilidade.
+                Controles de exposição, contraste e temperatura, com presets aplicados por filtro Color Correction nativo do OBS.
               </p>
 
               <div className="space-y-1">
@@ -1169,9 +1169,9 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
                 <p className="text-[10px] text-slate-500">Os presets abaixo são aplicados como Color Correction nativo do OBS; não carregam arquivos LUT .cube.</p>
               </div>
 
-              {/* Presets de LUTs */}
+              {/* Presets de Color Grade */}
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Filtros Cinematográficos (LUTs de 1 Clique)</label>
+                <label className="text-xs font-bold text-slate-700 block mb-1">Filtros Cinematográficos (Color Grade de 1 Clique)</label>
                 <div className="grid grid-cols-3 gap-2">
                   {[
                     { id: 'teal_orange', label: 'Teal & Orange' },
@@ -1272,7 +1272,7 @@ A Browser Source recebe eventos globais do plugin Input Overlay por WebSocket lo
             >
               <div className="text-center p-4 bg-black/60 rounded-xl text-white backdrop-blur-xs">
                 <span className="text-xs font-bold block">Preview de Cor Lumetric</span>
-                <span className="text-[10px] text-purple-300 font-mono">LUT: {selectedLut} | {lumTempKelvin}K</span>
+                <span className="text-[10px] text-purple-300 font-mono">Preset: {selectedLut} | {lumTempKelvin}K</span>
               </div>
             </div>
           </div>
