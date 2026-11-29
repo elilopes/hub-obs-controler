@@ -420,7 +420,7 @@ export const MultiRTMPTab: React.FC<MultiRTMPTabProps> = ({
           </div>
 
           <p className="text-xs text-slate-500 mb-4">
-            Sincroniza e transmite a tela em proporção vertical 9:16 (1080x1920) diretamente para TikTok, Instagram e Shorts.
+            Verifica a API do Aitum Vertical e confirma a existência do canvas 1080x1920. A API pública do plugin consultada não expõe um comando SyncCanvas; por isso o Hub não declara sincronização sem confirmação.
           </p>
 
           {/* 9:16 Canvas Mockup Frame */}
