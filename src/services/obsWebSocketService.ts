@@ -317,7 +317,7 @@ export class OBSWebSocketService {
     return result.filters.map((filter:any)=>{if(typeof filter.filterName!=='string'||typeof filter.filterEnabled!=='boolean')throw new Error('Resposta de filtro sem nome ou estado booleano.');return {filterName:filter.filterName,filterEnabled:filter.filterEnabled,filterKind:String(filter.filterKind||'unknown'),filterSettings:filter.filterSettings||{}};});
   }
   public async setSourceFilterSettings(sourceName:string,filterName:string,filterSettings:Record<string,unknown>):Promise<void>{
-    await this.requireConnection().call('SetSourceFilterSettings',{sourceName,filterName,filterSettings,overlay:true});
+    await this.requireConnection().call('SetSourceFilterSettings',{sourceName,filterName,filterSettings:filterSettings as any,overlay:true});
   }
   public async setSourceFilterEnabled(sourceName:string,filterName:string,filterEnabled:boolean):Promise<void>{
     await this.requireConnection().call('SetSourceFilterEnabled',{sourceName,filterName,filterEnabled});
