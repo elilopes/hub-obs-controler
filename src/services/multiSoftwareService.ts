@@ -45,7 +45,7 @@ export class MultiSoftwareService {
     vmix:{id:'vmix',name:'vMix Live Production',defaultPort:8088,protocol:'http-rest',host:'localhost',port:8088,connected:false,connecting:false,isSimulated:false},
     streamlabs:{id:'streamlabs',name:'Streamlabs Desktop',defaultPort:59650,protocol:'websocket-rpc',host:'localhost',port:59650,connected:false,connecting:false,isSimulated:false},
     prism:{id:'prism',name:'PRISM Live Studio',defaultPort:4455,protocol:'obs-ws-v5',host:'localhost',port:4455,connected:false,connecting:false,isSimulated:false},
-    wirecast:{id:'wirecast',name:'Telestream Wirecast',defaultPort:8080,protocol:'http-rest',host:'localhost',port:8080,connected:false,connecting:false,isSimulated:false},
+    wirecast:{id:'wirecast',name:'Telestream Wirecast',defaultPort:0,protocol:'http-rest',host:'localhost',port:0,connected:false,connecting:false,isSimulated:false},
     meld:{id:'meld',name:'Meld Studio',defaultPort:13376,protocol:'websocket-rpc',host:'localhost',port:13376,connected:false,connecting:false,isSimulated:false},
     streamerbot:{id:'streamerbot',name:'Streamer.bot',defaultPort:8080,protocol:'json-rpc',host:'localhost',port:8080,connected:false,connecting:false,isSimulated:false},
   };
@@ -87,8 +87,7 @@ export class MultiSoftwareService {
         const response=await this.httpRequest(id,'/api/');const body=await response.text();
         if(!body.trim()||!body.toLowerCase().includes('<vmix'))throw new Error('Resposta não reconhecida da API XML do vMix.');
       }else if(id==='wirecast'){
-        const response=await this.httpRequest(id,'/api/');const body=await response.text();
-        if(!body.trim())throw new Error('A API HTTP respondeu sem documento de estado. Confirme a API de controle do Wirecast e seu endpoint.');
+        throw new Error('Integração Wirecast desativada: não foi possível confirmar uma API local pública e documentada para controlar cenas/shots nas versões atuais. O Hub não marcará uma conexão TCP/HTTP genérica como integração funcional.');
       }else if(id==='meld'){
         await this.connectMeld(host,port);
         if(typeof this.meldApi.version==='undefined' && !this.meldApi.session) throw new Error('API Meld respondeu sem expor o estado da sessão.');
@@ -151,10 +150,8 @@ export class MultiSoftwareService {
     this.assertConnected('prism');const client=this.prismClients.get('prism');if(!client)throw new Error('Cliente OBS WebSocket do PRISM indisponível.');
     await client.call(requestType,requestData);this.log('prism',requestType,JSON.stringify(requestData));return{success:true,message:`PRISM confirmou ${requestType}.`};
   }
-  public async sendWirecastCommand(endpoint:string,body?:any):Promise<{success:boolean;message:string}>{
-    this.assertConnected('wirecast');if(!endpoint.startsWith('/'))throw new Error('Endpoint Wirecast deve começar com /.');
-    await this.httpRequest('wirecast',endpoint,{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined});
-    this.log('wirecast',endpoint,body?JSON.stringify(body):'');return{success:true,message:`Wirecast respondeu com sucesso a ${endpoint}.`};
+  public async sendWirecastCommand(_endpoint:string,_body?:any):Promise<{success:boolean;message:string}>{
+    throw new Error('Comandos Wirecast indisponíveis: falta uma API local oficial/documentada compatível. Nenhum comando foi simulado ou enviado.');
   }
   public async sendMeldCommand(method:string,...args:any[]):Promise<{success:boolean;message:string}>{
     this.assertConnected('meld');if(!this.meldApi)throw new Error('Canal oficial QWebChannel do Meld não está pronto.');
