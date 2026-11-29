@@ -299,6 +299,8 @@ export default function App() {
   // Hook up OBS service events on mount
   useEffect(() => {
     obsService.onConnectionStateChange = (connected, error) => {
+      if(!connected){setSmartDucking(false);void smartDuckingController.stop().catch(restoreError=>console.warn('Restauração do Smart Ducking aguardando reconexão:',restoreError));}
+      else {void smartDuckingController.stop().catch(restoreError=>setStatusMessage({text:'OBS conectado, mas não foi possível restaurar o ganho anterior do Smart Ducking: '+(restoreError instanceof Error?restoreError.message:String(restoreError)),color:'#dc2626'}));}
       setObsConfig((prev) => ({
         ...prev,
         connected,
