@@ -1282,32 +1282,8 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
 
   const handleAuthWPStream = (e: React.FormEvent) => {
     e.preventDefault();
-    setIsWpLoading(true);
-    setWpSuccessMessage(null);
-    setTimeout(() => {
-      setIsWpLoading(false);
-      const generatedKey = `wp_${wpChannelId}_live_key_${Math.floor(100 + Math.random() * 900)}`;
-      const serverUrl = 'rtmp://live.wpstream.net/show';
-
-      // Update or add profile
-      const wpProfile: StreamAccountProfile = {
-        id: `wp-${Date.now()}`,
-        name: `WPStream Canal #${wpChannelId}`,
-        platform: 'wpstream',
-        streamKey: generatedKey,
-        serverUrl,
-        channelName: `Canal ${wpChannelId} (${wpUrl})`,
-      };
-
-      setProfiles((prev) => [...prev, wpProfile]);
-      setActiveProfileId(wpProfile.id);
-      onApplyWPStreamToOBS(serverUrl, generatedKey);
-      if (onKeySelected) {
-        onKeySelected(generatedKey, `WPStream #${wpChannelId}`);
-      }
-      setWpSuccessMessage(`Chave gerada e aplicada com sucesso: ${generatedKey}`);
-      setTimeout(() => setWpSuccessMessage(null), 4000);
-    }, 1200);
+    setIsWpLoading(false);
+    setWpSuccessMessage('SIMULAÇÃO: integração WPStream não possui API de autenticação/geração de chave configurada. Nenhuma chave foi criada ou aplicada.');
   };
 
   const oauthStatusLeds = [
