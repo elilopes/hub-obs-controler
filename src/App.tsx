@@ -420,42 +420,42 @@ export default function App() {
     };
   }, [hotkeys, stats.isStreaming, stats.isRecording, isVirtualCamActive, scenes]);
 
-  const handleSelectScene = async (sceneName: string) => {
+  const handleSelectScene = async (sceneName: string): Promise<boolean> => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
       await obsService.setScene(sceneName);
-      setCurrentScene(sceneName);
-      setScenes((prev) => prev.map((s) => ({ ...s, active: s.name === sceneName })));
-      setStatusMessage({ text: `OBS confirmou a troca para a cena: ${sceneName}`, color: '#16a34a' });
-    } catch (err) { setStatusMessage({ text: `Falha ao trocar cena: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
+      const confirmedScene = await obsService.getCurrentScene();
+      if (confirmedScene !== sceneName) throw new Error('OBS não confirmou a cena solicitada. Cena atual: '+confirmedScene);
+      setCurrentScene(confirmedScene);
+      setScenes((prev) => prev.map((s) => ({ ...s, active: s.name === confirmedScene })));
+      setStatusMessage({ text: 'OBS confirmou a troca para a cena: '+confirmedScene, color: '#16a34a' });
+      return true;
+    } catch (err) { setStatusMessage({ text: 'Falha ao trocar cena: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); return false; }
   };
 
   const handleCreateDefaultScenes = async () => {
-    if (obsConfig.mode === 'direct') {
-      try {
-        await obsService.createSceneCollection('Hub - Transmissão');
-      } catch (err) {
-        console.error('CreateSceneCollection error:', err);
-      }
-    }
-    setStatusMessage({ text: '🏗️ Coleção de Cenas "Hub - Transmissão" criada no OBS!', color: '#16a34a' });
+    try {
+      if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('Conecte ao OBS em Produção Real antes de criar a coleção.');
+      await obsService.createSceneCollection('Hub - Transmissão');
+      const current = await obsService.getCurrentSceneCollectionName();
+      if (current !== 'Hub - Transmissão') throw new Error('OBS não confirmou a coleção ativa solicitada.');
+      setStatusMessage({ text: 'Coleção Hub - Transmissão criada e confirmada pelo OBS.', color: '#16a34a' });
+    } catch(err) { setStatusMessage({ text: 'Falha ao criar coleção: '+(err instanceof Error?err.message:String(err)), color: '#dc2626' }); }
   };
 
-  const handleInjectSources = async (vdoUrl: string, mediaPath: string) => {
-    setStatusMessage({ 
-      text: vdoUrl ? `✅ Câmera VDO.Ninja injetada na ${currentScene}` : `✅ Fontes de mídia aplicadas no OBS`, 
-      color: '#16a34a' 
-    });
+  const handleInjectSources = async (_vdoUrl: string, _mediaPath: string) => {
+    setStatusMessage({ text: 'Operação indisponível: a injeção de fontes ainda não possui implementação OBS verificável. Nenhuma fonte foi adicionada.', color: '#d97706' });
   };
 
   const handleTriggerMacro = async (macroName: string) => {
     if (macroName === 'Focar_Camera') {
-      setPtzState({ panX: 0, panY: -20, zoom: 1.4 });
-      setStatusMessage({ text: '✨ Macro Move Transition: Focar Câmera ativada', color: '#2563eb' });
-    } else if (macroName === 'Modo_Gameplay') {
-      await handleSelectScene('Gameplay');
-      setPtzState({ panX: 120, panY: 90, zoom: 1.1 });
-      setStatusMessage({ text: '🎮 Macro: Modo Gameplay e layout ativados', color: '#16a34a' });
+      setStatusMessage({ text: 'SIMULAÇÃO: macro PTZ visual sem dispositivo/canal PTZ conectado. Nenhum comando externo foi enviado.', color: '#d97706' });
+      return;
+    }
+    if (macroName === 'Modo_Gameplay') {
+      const changed = await handleSelectScene('Gameplay');
+      if (!changed) return;
+      setStatusMessage({ text: 'Cena Gameplay confirmada pelo OBS. Controle PTZ não foi executado porque não há adaptador PTZ real conectado.', color: '#d97706' });
     }
   };
 
