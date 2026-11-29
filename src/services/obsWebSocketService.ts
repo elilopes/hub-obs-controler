@@ -195,6 +195,8 @@ export class OBSWebSocketService {
         const outputs=await this.getMultiRtmpOutputStatuses();
         const byName=new Map(outputs.map(o=>[o.name.trim().toLowerCase(),o]));
         const mismatch=expected.filter(item=>byName.get(item.name.trim().toLowerCase())?.streaming!==item.streaming);
+        const unexpected=outputs.filter(item=>!expected.some(wanted=>wanted.name.trim().toLowerCase()===item.name.trim().toLowerCase()));
+        if(outputs.length!==expected.length||unexpected.length)mismatch.push(...unexpected.map(item=>({name:item.name,streaming:!item.streaming})));
         if(!mismatch.length) return outputs;
         lastError='Destinos sem estado esperado: '+mismatch.map(item=>item.name+'='+item.streaming).join(', ');
       } catch(error) { lastError=error instanceof Error?error.message:String(error); }
