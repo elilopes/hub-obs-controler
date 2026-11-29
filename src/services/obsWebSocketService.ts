@@ -13,6 +13,10 @@ export class OBSWebSocketService {
   public onRecordStateChange?: (isRecording: boolean) => void;
   public onStatsUpdate?: (stats: Partial<StreamStats>) => void;
   public onVolumeChange?: (volumePercent: number) => void;
+  public onInputVolumeMeters?: (levels:Array<{inputName:string;peakDb:number}>)=>void;
+  private automationListeners=new Set<(event:{type:string;at:number;payload:Record<string,unknown>})=>void>();
+  public subscribeAutomationEvents(listener:(event:{type:string;at:number;payload:Record<string,unknown>})=>void){this.automationListeners.add(listener);return()=>this.automationListeners.delete(listener);}
+  private emitAutomation(type:string,payload:Record<string,unknown>){for(const listener of this.automationListeners)listener({type,at:Date.now(),payload});}
 
   constructor() { this.createClient(); }
 
@@ -24,8 +28,13 @@ export class OBSWebSocketService {
       this.stopStatsPolling();
       this.onConnectionStateChange?.(false, 'Conexão com OBS encerrada.');
     });
-    this.obs.on('CurrentProgramSceneChanged', (data: { sceneName: string }) => this.onSceneChange?.(data.sceneName));
-    this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => this.onStreamStateChange?.(data.outputActive));
+    this.obs.on('CurrentProgramSceneChanged', (data: { sceneName: string }) => { this.onSceneChange?.(data.sceneName); this.emitAutomation('scene.changed',{sceneName:data.sceneName}); });
+    this.obs.on('MediaInputPlaybackEnded',(data:any)=>this.emitAutomation('media.ended',{inputName:data.inputName}));
+    this.obs.on('InputVolumeMeters',(data:any)=>{
+      const levels=Array.isArray(data.inputs)?data.inputs.map((input:any)=>({inputName:String(input.inputName||''),peakDb:Math.max(...(Array.isArray(input.inputLevels)?input.inputLevels.flatMap((channel:any)=>Array.isArray(channel)?channel.slice(0,2):[]):[]).filter((v:any)=>typeof v==='number'&&Number.isFinite(v)))})).filter((x:any)=>x.inputName&&Number.isFinite(x.peakDb)):[];
+      if(levels.length)this.onInputVolumeMeters?.(levels);
+    });
+    this.obs.on('StreamStateChanged', (data: { outputActive: boolean }) => { this.onStreamStateChange?.(data.outputActive); this.emitAutomation(data.outputActive?'stream.started':'stream.stopped',{}); });
     this.obs.on('RecordStateChanged', (data: { outputActive: boolean }) => this.onRecordStateChange?.(data.outputActive));
     this.obs.on('SceneListChanged', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
     this.obs.on('SceneCreated', () => { void this.fetchScenes().catch(error => console.error('Atualização de cenas falhou:', error)); });
@@ -94,10 +103,11 @@ export class OBSWebSocketService {
     if (typeof result.currentSceneCollectionName !== 'string' || !result.currentSceneCollectionName) throw new Error('OBS não retornou a coleção ativa.');
     return result.currentSceneCollectionName;
   }
-  public async startStream(): Promise<void> { await this.requireConnection().call('StartStream'); }
-  public async stopStream(): Promise<void> { await this.requireConnection().call('StopStream'); }
-  public async startRecord(): Promise<void> { await this.requireConnection().call('StartRecord'); }
-  public async stopRecord(): Promise<void> { await this.requireConnection().call('StopRecord'); }
+  private async waitForOutputState(kind:'stream'|'record',expected:boolean,timeoutMs=10000){const deadline=Date.now()+timeoutMs;let last=false;while(Date.now()<deadline){const result=await this.requireConnection().call(kind==='stream'?'GetStreamStatus':'GetRecordStatus');last=Boolean(result.outputActive);if(last===expected)return;await new Promise(resolve=>setTimeout(resolve,250));}throw new Error('OBS não confirmou '+(kind==='stream'?'transmissão':'gravação')+' '+(expected?'ativa':'parada')+'; estado atual='+last+'.');}
+  public async startStream(): Promise<void> { await this.requireConnection().call('StartStream'); await this.waitForOutputState('stream',true); }
+  public async stopStream(): Promise<void> { await this.requireConnection().call('StopStream'); await this.waitForOutputState('stream',false); }
+  public async startRecord(): Promise<void> { await this.requireConnection().call('StartRecord'); await this.waitForOutputState('record',true); }
+  public async stopRecord(): Promise<void> { await this.requireConnection().call('StopRecord'); await this.waitForOutputState('record',false); }
   public async saveReplayBuffer(): Promise<void> { await this.requireConnection().call('SaveReplayBuffer'); }
   public async getInputVolume(inputName: string): Promise<number> {
     const result = await this.requireConnection().call('GetInputVolume', { inputName });
@@ -263,6 +273,23 @@ export class OBSWebSocketService {
   public async setVideoSettings(fpsNumerator: number, fpsDenominator: number, baseWidth: number, baseHeight: number, outputWidth: number, outputHeight: number): Promise<boolean> {
     await this.requireConnection().call('SetVideoSettings', { fpsNumerator, fpsDenominator, baseWidth, baseHeight, outputWidth, outputHeight });
     return true;
+  }
+  public async getInputSettings(inputName:string):Promise<{inputKind:string;inputSettings:Record<string,unknown>}> {
+    const result=await this.requireConnection().call('GetInputSettings',{inputName});
+    if(typeof result.inputKind!=='string'||!result.inputSettings)throw new Error('OBS não retornou configurações verificáveis para '+inputName+'.');
+    return {inputKind:result.inputKind,inputSettings:result.inputSettings};
+  }
+  public async getSourceFilters(sourceName:string):Promise<Array<{filterName:string;filterEnabled:boolean;filterKind:string}>> {
+    const result=await this.requireConnection().call('GetSourceFilterList',{sourceName});
+    if(!Array.isArray(result.filters))throw new Error('OBS não retornou a lista de filtros de '+sourceName+'.');
+    return result.filters.map((filter:any)=>{if(typeof filter.filterName!=='string'||typeof filter.filterEnabled!=='boolean')throw new Error('Resposta de filtro sem nome ou estado booleano.');return {filterName:filter.filterName,filterEnabled:filter.filterEnabled,filterKind:String(filter.filterKind||'unknown')};});
+  }
+  public async setSourceFilterEnabled(sourceName:string,filterName:string,filterEnabled:boolean):Promise<void>{
+    await this.requireConnection().call('SetSourceFilterEnabled',{sourceName,filterName,filterEnabled});
+  }
+  public async createBrowserSource(sceneName:string,sourceName:string,url:string,width=1920,height=1080):Promise<void>{
+    if(!/^https:\/\//i.test(url))throw new Error('A URL da fonte Browser precisa usar HTTPS.');
+    await this.requireConnection().call('CreateInput',{sceneName,inputName:sourceName,inputKind:'browser_source',inputSettings:{url,width,height,shutdown:true},sceneItemEnabled:true});
   }
   public async setInputMute(inputName: string, inputMuted: boolean): Promise<boolean> {
     await this.requireConnection().call('SetInputMute', { inputName, inputMuted });
