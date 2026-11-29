@@ -1084,10 +1084,14 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   useEffect(() => {
-    void getOAuthStatus('google').then(status => {
-      setIsYouTubeConnected(status.connected);setIsMeetConnected(status.connected);
-      if(status.profile){const profile=status.profile;setYoutubeAccount(prev=>({...prev,channelTitle:String(profile.name||profile.email||''),email:String(profile.email||''),channelId:String(profile.sub||''),streamKey:''}));setMeetAccount(prev=>({...prev,workspaceAccount:String(profile.email||profile.name||''),streamKey:''}));}
-    }).catch(()=>{setIsYouTubeConnected(false);setIsMeetConnected(false);});
+    void getOAuthStatus('google','youtube').then(status => {
+      setIsYouTubeConnected(status.connected);
+      if(status.profile){const profile=status.profile;setYoutubeAccount(prev=>({...prev,channelTitle:String(profile.name||profile.email||''),email:String(profile.email||''),channelId:String(profile.sub||''),streamKey:''}));}
+    }).catch(()=>setIsYouTubeConnected(false));
+    void getOAuthStatus('google','meet').then(status => {
+      setIsMeetConnected(status.connected);
+      if(status.profile)setMeetAccount(prev=>({...prev,workspaceAccount:String(status.profile?.email||status.profile?.name||''),streamKey:''}));
+    }).catch(()=>setIsMeetConnected(false));
     void getOAuthStatus('twitch').then(status=>{setIsTwitchConnected(status.connected);if(status.profile)setTwitchAccount(prev=>({...prev,username:String(status.profile?.login||''),displayName:String(status.profile?.display_name||''),streamKey:''}));}).catch(()=>setIsTwitchConnected(false));
     void getOAuthStatus('discord').then(status=>{setIsDiscordConnected(status.connected);if(status.profile)setDiscordAccount(prev=>({...prev,botName:String(status.profile?.username||status.profile?.global_name||'Conta Discord')}));}).catch(()=>setIsDiscordConnected(false));
   }, []);
@@ -1101,7 +1105,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   const handleDisconnectYouTube = async () => {
-    try { await disconnectOAuth('google');setIsYouTubeConnected(false);setIsMeetConnected(false);setYoutubeAccount(prev=>({...prev,streamKey:''}));setYoutubeSuccessMsg('Conta Google desconectada e token revogado quando suportado pelo provedor.'); }
+    try { await disconnectOAuth('google','youtube');setIsYouTubeConnected(false);setYoutubeAccount(prev=>({...prev,streamKey:''}));setYoutubeSuccessMsg('Conta Google desconectada e token revogado quando suportado pelo provedor.'); }
     catch(error){setYoutubeSuccessMsg('Falha ao desconectar Google: '+(error instanceof Error?error.message:String(error)));}
   };
 
@@ -1260,7 +1264,7 @@ export const LoginsTab: React.FC<LoginsTabProps> = ({
   };
 
   const handleDisconnectMeet = async () => {
-    try { await disconnectOAuth('google');setIsMeetConnected(false);setIsYouTubeConnected(false);setMeetAccount(prev=>({...prev,streamKey:''}));setMeetSuccessMsg('Conta Google desconectada.'); }
+    try { await disconnectOAuth('google','meet');setIsMeetConnected(false);setMeetAccount(prev=>({...prev,streamKey:''}));setMeetSuccessMsg('Conta Google desconectada.'); }
     catch(error){setMeetSuccessMsg('Falha ao desconectar Google: '+(error instanceof Error?error.message:String(error)));}
   };
 
