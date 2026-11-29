@@ -46,3 +46,20 @@ Do not expose the plugin WebSocket port to the public Internet.
 - Background removal and face tracking require their external plugin models to be installed and initialized. OBS WebSocket can confirm filter configuration, but the Hub cannot certify model inference quality without a running OBS/video session.
 - Input Overlay is considered installed when its Browser Source is confirmed; actual event flow is separately indicated inside the Browser Source by its WebSocket connection status.
 - The repository CI validates tests and the production build. A real OBS installation, plugin versions, webcam and capture hardware are still required for end-to-end live homologation.
+
+
+## Runtime audit API (read-only)
+
+`OBSWebSocketService.auditSourceFilter(sourceName, filterName, expectedKind?, expectedSettings?)` reads the OBS filter-kind registry and source filter list and reports missing/disabled filters, kind mismatch, and parameter mismatches. `auditBrowserOverlay(sceneName, sourceName, expectedUrl?)` reads the Browser Source settings and scene item state to report missing, disabled, wrong-kind, or URL-mismatched overlays. Both return structured issues instead of implying visual output. These APIs require a live OBS WebSocket connection.
+
+## Live homologation checklist (requires OBS host)
+
+- [ ] Apply the effect while the OBS program scene is active and confirm the camera/source is visible in the OBS program output.
+- [ ] Verify filter name, type, enabled state, and requested settings using the audit API.
+- [ ] Observe the actual rendered output (not the Hub panel preview); verify effect quality, clipping, latency, and compositing order.
+- [ ] For Face Tracking, confirm tracker lock and sustained movement on camera; settings readback alone is not tracking proof.
+- [ ] For Background Removal, confirm segmentation inference on moving subject and edges; settings readback alone is not inference proof.
+- [ ] For Shader Filter and StreamFX, confirm the plugin filter appears and the effect renders; settings readback alone is not compilation/render proof.
+- [ ] For Input Overlay, verify the Browser Source's connection badge and generate actual keyboard/mouse/gamepad events; OBS confirms source presence, while the overlay itself reports socket state.
+
+The Hub cannot remotely certify rendered pixels, segmentation quality, tracker lock, shader compilation, or input events without an attached OBS runtime and corresponding video/event observation. Diagnostics explicitly avoid claiming those validations from configuration readback.
