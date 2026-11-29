@@ -26,33 +26,9 @@ export const VDONinjaTab: React.FC<VDONinjaTabProps> = ({ onInjectVDONinja }) =>
   const [roomName, setRoomName] = useState('LiveHub');
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   const [chatMessage, setChatMessage] = useState('');
-  const [chatLog, setChatLog] = useState<{ sender: string; text: string; time: string }[]>([
-    { sender: 'Diretor', text: 'Olá convidados, iniciaremos a transmissão em 3 minutos.', time: '15:10' },
-    { sender: 'Convidado #1 (Dr. Carlos)', text: 'Áudio e vídeo prontos por aqui!', time: '15:11' },
-  ]);
+  const [chatLog, setChatLog] = useState<{ sender: string; text: string; time: string }[]>([]);
 
-  const [guests, setGuests] = useState<VDONinjaGuest[]>([
-    {
-      id: 'guest-1',
-      name: 'Dr. Carlos - Especialista Convidado',
-      streamId: 'vdo_guest_carlos_982',
-      isMuted: false,
-      isLowQuality: false,
-      connectedAt: '15:04',
-      resolution: '1080p 30fps',
-      avatarColor: 'from-blue-600 to-cyan-600',
-    },
-    {
-      id: 'guest-2',
-      name: 'Mariana Silva - Correspondente',
-      streamId: 'vdo_guest_mariana_114',
-      isMuted: false,
-      isLowQuality: true,
-      connectedAt: '15:08',
-      resolution: '720p 30fps (Modo Econômico)',
-      avatarColor: 'from-purple-600 to-pink-600',
-    },
-  ]);
+  const [guests, setGuests] = useState<VDONinjaGuest[]>([]);
 
   const obsBrowserUrl = `https://vdo.ninja/?room=${roomName}&view=1&clean=1&transparent=1`;
   const directorUrl = `https://vdo.ninja/?director=${roomName}`;
@@ -242,7 +218,7 @@ export const VDONinjaTab: React.FC<VDONinjaTabProps> = ({ onInjectVDONinja }) =>
             </div>
             <span className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              WebRTC Ativo
+              Convidados não consultados pela API
             </span>
           </div>
 
@@ -324,6 +300,8 @@ export const VDONinjaTab: React.FC<VDONinjaTabProps> = ({ onInjectVDONinja }) =>
             <h2 className="font-bold text-slate-800 text-base">Chat Interno da Produção & Ponto Remoto</h2>
           </div>
 
+          {/* Chat local: não é conectado ao canal de dados do VDO.Ninja */}
+          <p className="text-[10px] text-amber-700 mb-2">Chat local do Hub — não envia mensagens para a sala VDO.Ninja.</p>
           {/* Chat Messages Box */}
           <div className="h-36 overflow-y-auto bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-2 mb-3 text-xs">
             {chatLog.map((msg, idx) => (
