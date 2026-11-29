@@ -24,6 +24,13 @@ export class OBSStudioAdapter implements StudioAdapter {
     if(!filter||filter.filterEnabled!==enabled) throw new Error('OBS não confirmou o filtro '+filterName+'.');
     return filter;
   }
+  async setSceneItemVisibility(sceneName:string,sceneItemId:number,enabled:boolean){
+    await obsService.setSceneItemEnabled(sceneName,sceneItemId,enabled);
+    const items=await obsService.getSceneItems(sceneName);
+    const item=items.find(source=>source.sceneItemId===sceneItemId);
+    if(!item||item.sceneItemEnabled!==enabled)throw new Error('OBS não confirmou a visibilidade da fonte.');
+    return item;
+  }
   async addBrowserSource(sceneName:string,sourceName:string,url:string,width=1920,height=1080){
     await obsService.createBrowserSource(sceneName,sourceName,url,width,height);
     const source=await obsService.getInputSettings(sourceName);
