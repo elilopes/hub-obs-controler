@@ -488,11 +488,12 @@ export default function App() {
       const scene=await obsService.getCurrentScene();const operations:Array<{name:string;run:()=>Promise<unknown>}>=[];
       if(vdoUrl.trim())operations.push({name:'VDO.Ninja Browser Source',run:()=>obsAdapter.addBrowserSource(scene,'VDO.Ninja - Convidados',vdoUrl,1920,1080)});
       if(mediaPath.trim())operations.push({name:'Fonte de mídia local',run:()=>obsAdapter.addMediaSource(scene,'Hub - Mídia',mediaPath)});
-      const results=await Promise.all(operations.map(async operation=>({name:operation.name,result:await operation.run()})).map(promise=>promise.then(value=>({status:'fulfilled' as const,value})).catch(reason=>({status:'rejected' as const,reason}))));
+      const results:Array<{status:'fulfilled';value:{name:string;result:unknown}}|{status:'rejected';name:string;reason:unknown}>=[];
+      for(const operation of operations){try{results.push({status:'fulfilled',value:{name:operation.name,result:await operation.run()}});}catch(reason){results.push({status:'rejected',name:operation.name,reason});}}
       const added=results.filter(item=>item.status==='fulfilled').map(item=>item.value.name);
-      const failed=results.filter(item=>item.status==='rejected');
+      const failed=results.filter((item):item is {status:'rejected';name:string;reason:unknown}=>item.status==='rejected');
       if(added.length){const refreshed=await obsService.getSceneItems(scene);setSceneSources(refreshed);}
-      if(failed.length)throw new Error((added.length?added.join(' e ')+' confirmada(s); ':'')+failed.map(item=>item.status==='rejected'?String(item.reason instanceof Error?item.reason.message:item.reason):'').join('; '));
+      if(failed.length)throw new Error((added.length?added.join(' e ')+' confirmada(s); ':'')+failed.map(item=>item.name+': '+String(item.reason instanceof Error?item.reason.message:item.reason)).join('; '));
       setStatusMessage({text:added.join(' e ')+' adicionada(s)/atualizada(s) na cena '+scene+' e confirmada(s) pelo OBS.',color:'#16a34a'});
     }
     catch(err){setStatusMessage({text:'Falha ao adicionar fonte no OBS: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
