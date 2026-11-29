@@ -471,15 +471,15 @@ export default function App() {
     setStatusMessage({ text: 'Controle PTZ indisponível: nenhum dispositivo/canal PTZ real foi conectado. Nenhum estado foi alterado.', color: '#d97706' });
   };
 
-  const handleUpdateTicker = async (text: string, badge?: string) => {
+  const handleUpdateTicker = async (text: string, _isBlinking: boolean, _color: string, _speed: string, badge?: string) => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado ou em modo de demonstração.');
-      const expected = badge ? `${badge} ${text}` : text;
+      const expected = badge ? badge+' '+text : text;
       await obsService.setTextSource('Letreiro_Aviso', expected);
       const actual = await obsService.getInputText('Letreiro_Aviso');
       if (actual !== expected) throw new Error('OBS não confirmou o conteúdo atualizado do letreiro.');
       setStatusMessage({ text: text ? 'Fonte de texto atualizada e verificada pelo OBS.' : 'Fonte de texto limpa e verificada pelo OBS.', color: '#16a34a' });
-    } catch (err) { setStatusMessage({ text: `Falha ao atualizar letreiro: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
+    } catch (err) { setStatusMessage({ text: 'Falha ao atualizar letreiro: '+(err instanceof Error ? err.message : String(err)), color: '#dc2626' }); }
   };
 
   const handleApplyCustomProfile = async (platform: string, server: string, key: string) => {
