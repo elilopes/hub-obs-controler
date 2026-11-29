@@ -517,7 +517,7 @@ export default function App() {
   };
 
   const handlePTZControl = async (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset' | 'focus_auto') => {
-    try { if(obsConfig.mode!=='direct')throw new Error('PTZ bloqueado em Simulação.');await sendPTZCommand(action);if(action!=='reset'&&action!=='focus_auto'){await new Promise(resolve=>window.setTimeout(resolve,250));await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}setStatusMessage({text:'Câmera PTZ confirmou o movimento '+action+' e a parada.',color:'#16a34a'}); }
+    try { if(obsConfig.mode!=='direct')throw new Error('PTZ bloqueado em Simulação.');await sendPTZCommand(action);if(action!=='reset'&&action!=='focus_auto'){await new Promise(resolve=>window.setTimeout(resolve,250));await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}setStatusMessage({text:action==='focus_auto'?'Autofoco confirmado pela câmera PTZ.':action==='reset'?'Posição Home confirmada pela câmera PTZ.':'Câmera PTZ confirmou o movimento '+action+' e a parada.',color:'#16a34a'}); }
     catch(err){if(action!=='reset'&&action!=='focus_auto'){try{await sendPTZCommand(action.startsWith('zoom_')?'zoom_stop':'stop');}catch(stopError){console.error('Parada de emergência PTZ não confirmada:',stopError);}}setStatusMessage({text:'Falha PTZ: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
