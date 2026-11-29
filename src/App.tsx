@@ -481,9 +481,17 @@ export default function App() {
     } catch(err) { setStatusMessage({ text: 'Falha ao criar coleção: '+(err instanceof Error?err.message:String(err)), color: '#dc2626' }); }
   };
 
-  const handleInjectSources = async (vdoUrl: string, _mediaPath: string) => {
-    try { if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('Conecte ao OBS em Produção Real.');const scene=await obsService.getCurrentScene();const result=await obsAdapter.addBrowserSource(scene,'VDO.Ninja - Convidados',vdoUrl,1920,1080);setStatusMessage({text:'Fonte VDO.Ninja criada/atualizada na cena '+scene+' e verificada pelo OBS ('+result.inputKind+').',color:'#16a34a'}); }
-    catch(err){setStatusMessage({text:'Falha ao integrar VDO.Ninja: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
+  const handleInjectSources = async (vdoUrl: string, mediaPath: string) => {
+    try {
+      if(obsConfig.mode!=='direct'||!obsService.getIsConnected())throw new Error('Conecte ao OBS em Produção Real.');
+      if(!vdoUrl.trim()&&!mediaPath.trim())throw new Error('Informe uma URL VDO.Ninja ou um caminho de arquivo local.');
+      const scene=await obsService.getCurrentScene();const added:string[]=[];
+      if(vdoUrl.trim()){await obsAdapter.addBrowserSource(scene,'VDO.Ninja - Convidados',vdoUrl,1920,1080);added.push('VDO.Ninja Browser Source');}
+      if(mediaPath.trim()){await obsAdapter.addMediaSource(scene,'Hub - Mídia',mediaPath);added.push('Fonte de mídia local');}
+      const refreshed=await obsService.getSceneItems(scene);setSceneSources(refreshed);
+      setStatusMessage({text:added.join(' e ')+' adicionada(s)/atualizada(s) na cena '+scene+' e confirmada(s) pelo OBS.',color:'#16a34a'});
+    }
+    catch(err){setStatusMessage({text:'Falha ao adicionar fonte no OBS: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'});}
   };
 
   const handleTriggerMacro = async (macroName: string) => {
