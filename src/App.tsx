@@ -467,19 +467,8 @@ export default function App() {
     } catch (err) { setStatusMessage({ text: `Não foi possível salvar o Replay Buffer: ${err instanceof Error ? err.message : String(err)}`, color: '#dc2626' }); }
   };
 
-  const handlePTZControl = (action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => {
-    setPtzState((prev) => {
-      let next = { ...prev };
-      const step = 20;
-      if (action === 'up') next.panY = Math.max(-120, prev.panY - step);
-      if (action === 'down') next.panY = Math.min(120, prev.panY + step);
-      if (action === 'left') next.panX = Math.max(-160, prev.panX - step);
-      if (action === 'right') next.panX = Math.min(160, prev.panX + step);
-      if (action === 'zoom_in') next.zoom = Math.min(2.5, +(prev.zoom + 0.2).toFixed(1));
-      if (action === 'zoom_out') next.zoom = Math.max(1.0, +(prev.zoom - 0.2).toFixed(1));
-      if (action === 'reset') next = { panX: 0, panY: 0, zoom: 1.0 };
-      return next;
-    });
+  const handlePTZControl = (_action: 'up' | 'down' | 'left' | 'right' | 'zoom_in' | 'zoom_out' | 'reset') => {
+    setStatusMessage({ text: 'Controle PTZ indisponível: nenhum dispositivo/canal PTZ real foi conectado. Nenhum estado foi alterado.', color: '#d97706' });
   };
 
   const handleUpdateTicker = async (text: string, badge?: string) => {
@@ -895,7 +884,7 @@ export default function App() {
               onToggleFilters={() => {
                 setFiltersEnabled(!filtersEnabled);
                 setStatusMessage({
-                  text: filtersEnabled ? 'Filtros de áudio desativados' : 'Filtros RNNoise ativados',
+                  text: 'SIMULAÇÃO: estado visual de filtros alterado; nenhum filtro foi enviado ao OBS.',
                   color: '#16a34a',
                 });
               }}
@@ -903,18 +892,18 @@ export default function App() {
               onToggleSmartDucking={() => {
                 setSmartDucking(!smartDucking);
                 setStatusMessage({
-                  text: smartDucking ? 'Smart ducking desativado' : 'Smart ducking ativado (-15dB)',
+                  text: 'SIMULAÇÃO: Smart Ducking não está conectado a um processador de áudio real.',
                   color: '#16a34a',
                 });
               }}
               onControlVideo={(action) => {
-                setStatusMessage({ text: `Reprodutor de Vídeo: ${action.toUpperCase()}`, color: '#2563eb' });
+                setStatusMessage({ text: `SIMULAÇÃO: comando de vídeo ${action.toUpperCase()} não enviado a um player externo.`, color: '#d97706' });
               }}
               onAdvanceSlide={() => {
-                setStatusMessage({ text: 'Apresentação: Próximo slide', color: '#2563eb' });
+                setStatusMessage({ text: 'SIMULAÇÃO: avanço de slide não conectado a um software de apresentação.', color: '#d97706' });
               }}
               onPreviousSlide={() => {
-                setStatusMessage({ text: 'Apresentação: Slide anterior', color: '#2563eb' });
+                setStatusMessage({ text: 'SIMULAÇÃO: retrocesso de slide não conectado a um software de apresentação.', color: '#d97706' });
               }}
               isStreaming={stats.isStreaming}
             />
