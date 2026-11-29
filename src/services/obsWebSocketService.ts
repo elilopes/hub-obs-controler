@@ -99,6 +99,28 @@ export class OBSWebSocketService {
   public async startRecord(): Promise<void> { await this.requireConnection().call('StartRecord'); }
   public async stopRecord(): Promise<void> { await this.requireConnection().call('StopRecord'); }
   public async saveReplayBuffer(): Promise<void> { await this.requireConnection().call('SaveReplayBuffer'); }
+  public async getInputVolume(inputName: string): Promise<number> {
+    const result = await this.requireConnection().call('GetInputVolume', { inputName });
+    if (typeof result.inputVolumeDb !== 'number') throw new Error('OBS não retornou o volume atual da fonte '+inputName+'.');
+    return result.inputVolumeDb;
+  }
+  public async getInputMute(inputName: string): Promise<boolean> {
+    const result = await this.requireConnection().call('GetInputMute', { inputName });
+    if (typeof result.inputMuted !== 'boolean') throw new Error('OBS não retornou o estado de mute da fonte '+inputName+'.');
+    return result.inputMuted;
+  }
+  public async getStreamServiceSettings(): Promise<{streamServiceType:string;streamServiceSettings:Record<string,unknown>}> {
+    const result = await this.requireConnection().call('GetStreamServiceSettings');
+    if (typeof result.streamServiceType !== 'string' || !result.streamServiceSettings) throw new Error('OBS não retornou as configurações de serviço de transmissão.');
+    return result;
+  }
+  public async getInputText(inputName: string): Promise<string> {
+    const result = await this.requireConnection().call('GetInputSettings', { inputName });
+    const text = result.inputSettings?.text;
+    if (typeof text !== 'string') throw new Error('OBS não retornou o texto atual da fonte '+inputName+'.');
+    return text;
+  }
+
   public async setVolume(inputName: string, volumeDb: number): Promise<void> {
     await this.requireConnection().call('SetInputVolume', { inputName, inputVolumeDb: volumeDb });
   }
