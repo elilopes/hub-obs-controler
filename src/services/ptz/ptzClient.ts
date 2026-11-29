@@ -1,4 +1,4 @@
-import {describeHubError} from './errorReporting';
+import {describeHubError} from '../errorReporting';
 export type PTZAction='up'|'down'|'left'|'right'|'zoom_in'|'zoom_out'|'zoom_stop'|'stop'|'reset'|'focus_auto';
 export async function sendPTZCommand(action:PTZAction):Promise<void>{
  const controller=new AbortController();const timer=window.setTimeout(()=>controller.abort(),5000);
