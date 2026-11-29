@@ -24,7 +24,8 @@ export class SmartDuckingController {
   async stop(){
     this.unsubscribeMeters?.();this.unsubscribeMeters=null;
     if(this.timer!==null){clearTimeout(this.timer);this.timer=null;}
-    if(this.ducked&&this.baseVolumeDb!==null&&this.config&&obsService.getIsConnected()){
+    if(this.ducked&&this.baseVolumeDb!==null&&this.config){
+      if(!obsService.getIsConnected())throw new Error('Restauração do volume do Smart Ducking pendente até reconectar ao OBS.');
       await obsService.setVolume(this.config.musicInput,this.baseVolumeDb);
       const actual=await obsService.getInputVolume(this.config.musicInput);
       if(Math.abs(actual-this.baseVolumeDb)>0.2) throw new Error('Não foi possível restaurar o volume original da música.');
