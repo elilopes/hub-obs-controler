@@ -70,4 +70,4 @@ The Node server provides a private-LAN VISCA-over-IP adapter. Run the Node Hub s
 
 ## Event automations
 
-OBS `StreamStateChanged`, `MediaInputPlaybackEnded` and `CurrentProgramSceneChanged` events drive automation rules. A rule executes only from a real OBS event and verifies any resulting scene change with `GetCurrentProgramScene`. No timer-based fake event generation is used.
+OBS `StreamStateChanged`, `RecordStateChanged`, `MediaInputPlaybackEnded` and `CurrentProgramSceneChanged` events drive automation rules. The microphone-silence trigger is derived from real `InputVolumeMeters` peak telemetry and fires after 5 continuous seconds below -45 dB. A rule executes only from a real OBS event and verifies any resulting scene change with `GetCurrentProgramScene`. No timer-based fake event generation is used.
