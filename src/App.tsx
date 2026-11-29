@@ -550,9 +550,9 @@ export default function App() {
   const handleSyncAitum = async () => {
     try {
       if (obsConfig.mode !== 'direct' || !obsService.getIsConnected()) throw new Error('OBS desconectado.');
-      const result = await obsService.verifyAitumVerticalCanvas(1080,1920);
+      const result = await obsService.syncAitumVerticalScene(1080,1920);
       setAitumStreaming(result.streaming);
-      setStatusMessage({text:'Aitum Vertical '+result.version+': canvas 1080x1920 verificado; transmissão '+(result.streaming?'ativa':'inativa')+'.',color:'#16a34a'});
+      setStatusMessage({text:'Aitum Vertical '+result.version+': cena '+result.scene+' sincronizada e confirmada no canvas 1080x1920. Transmissão '+(result.streaming?'ativa':'inativa')+'.',color:'#16a34a'});
     } catch(err) { setStatusMessage({text:'Validação Aitum falhou: '+(err instanceof Error?err.message:String(err)),color:'#dc2626'}); }
   };
   const handleStartAitum = async () => {
