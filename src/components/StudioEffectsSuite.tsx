@@ -926,6 +926,14 @@ export const StudioEffectsSuite: React.FC<StudioEffectsSuiteProps> = ({ onNotify
                     className="w-full accent-blue-600"
                   />
                 </div>
+                <div>
+                  <div className="flex justify-between text-xs font-bold text-slate-700 mb-1"><span>Desfoque da Sombra</span><span className="font-mono text-blue-700">{shadowBlur}px</span></div>
+                  <input type="range" min="0" max="40" value={shadowBlur} onChange={(e) => { const value = Number(e.target.value); setShadowBlur(value); if (strokeGlowEnabled) void applyStrokeGlow(true, strokeColor, strokeWidth, glowColor, glowRadius, value, shadowOpacity); }} className="w-full accent-blue-600" />
+                </div>
+                <div>
+                  <div className="flex justify-between text-xs font-bold text-slate-700 mb-1"><span>Opacidade da Sombra</span><span className="font-mono text-blue-700">{shadowOpacity}%</span></div>
+                  <input type="range" min="0" max="100" value={shadowOpacity} onChange={(e) => { const value = Number(e.target.value); setShadowOpacity(value); if (strokeGlowEnabled) void applyStrokeGlow(true, strokeColor, strokeWidth, glowColor, glowRadius, shadowBlur, value); }} className="w-full accent-blue-600" />
+                </div>
               </div>
               <button type="button" onClick={() => { const enabled = !strokeGlowEnabled; void applyStrokeGlow(enabled).then(ok => { if (ok) setStrokeGlowEnabled(enabled); }); }} className="w-full rounded-lg bg-blue-700 text-white p-2 text-xs font-bold">{strokeGlowEnabled ? 'Desativar Stroke / Glow / Shadow no OBS' : 'Aplicar Stroke / Glow / Shadow no OBS'}</button>
             </div>
