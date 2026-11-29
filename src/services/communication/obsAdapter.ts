@@ -28,6 +28,7 @@ export class OBSStudioAdapter implements StudioAdapter {
     await obsService.createMediaSource(sceneName,sourceName,filePath);
     const source=await obsService.getInputSettings(sourceName);
     if(source.inputKind!=='ffmpeg_source'||source.inputSettings?.local_file!==filePath)throw new Error('Fonte de mídia não confirmada pelo OBS.');
+    const items=await obsService.getSceneItems(sceneName);if(!items.some(item=>item.sourceName===sourceName))throw new Error('A fonte de mídia foi criada, mas não está presente na cena solicitada.');
     return source;
   }
   async setSceneItemVisibility(sceneName:string,sceneItemId:number,enabled:boolean){
@@ -41,6 +42,7 @@ export class OBSStudioAdapter implements StudioAdapter {
     await obsService.createBrowserSource(sceneName,sourceName,url,width,height);
     const source=await obsService.getInputSettings(sourceName);
     if(source.inputKind!=='browser_source'||source.inputSettings?.url!==url) throw new Error('Fonte Browser não foi confirmada pelo OBS.');
+    const items=await obsService.getSceneItems(sceneName);if(!items.some(item=>item.sourceName===sourceName))throw new Error('A Browser Source foi criada, mas não está presente na cena solicitada.');
     return source;
   }
 }
