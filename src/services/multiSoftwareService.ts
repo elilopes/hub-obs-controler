@@ -156,7 +156,7 @@ export class MultiSoftwareService {
   }
   public async sendVMixCommand(func:string,input?:number|string,value?:string|number):Promise<{success:boolean;message:string}>{
     this.assertConnected('vmix');const q=new URLSearchParams({Function:func});if(input!==undefined)q.set('Input',String(input));if(value!==undefined)q.set('Value',String(value));
-    await this.httpRequest('vmix',`/api/?${q.toString()}`);this.log('vmix',func,q.toString());return{success:true,message:`vMix confirmou a requisição ${func}.`};
+    const response=await this.httpRequest('vmix',`/api/?${q.toString()}`);const body=await response.text();const xml=new DOMParser().parseFromString(body,'application/xml');if(xml.querySelector('parsererror')||xml.documentElement?.tagName.toLowerCase()!=='vmix')throw new Error('vMix não retornou um snapshot XML válido após '+func+'.');this.log('vmix',func,q.toString());return{success:true,message:`vMix aceitou ${func} e devolveu um estado XML válido; a camada de interface deve confirmar o estado final.`};
   }
   public async sendStreamlabsRPC(method:string,resource:string,args:any[]=[]):Promise<{success:boolean;message:string}>{
     const result=await this.rpc('streamlabs',{jsonrpc:'2.0',method,params:{resource,args},id:`sl-${Date.now()}`});this.log('streamlabs',`${resource}.${method}`,JSON.stringify(result));return{success:true,message:`Streamlabs confirmou ${resource}.${method}.`};
